@@ -483,3 +483,13 @@ describe("filo del quarzo", () => {
   });
 });
 
+
+test("le frasi sulla copertura concordano in tutte e tre le carrozzerie", () => {
+  for (const [archetype, word] of [["valigetta", "Coperchio aperto"], ["cilindro", "Calotta aperta"], ["console", "Vetro aperto"]] as const) {
+    const seed = SEEDS.find((x) => play(x, "comparsa").bomb!.archetype === archetype)!;
+    const s = openUp(seed, "comparsa");
+    const log = s.log.map((l) => l.text).join(" ");
+    expect(log).toContain(word);
+    expect(log).not.toMatch(/il calotta/i);
+  }
+});

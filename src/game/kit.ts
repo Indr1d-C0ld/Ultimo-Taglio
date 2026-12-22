@@ -4,6 +4,8 @@ export type KitGroup = "mano" | "misura" | "banco";
 
 export interface KitItem {
   id: Tool;
+  /** Shortcut. Digits belong to the bomb's keypad, T U X E F R P Q to the view. */
+  key: string;
   label: string;
   group: KitGroup;
   fits: string;
@@ -11,17 +13,17 @@ export interface KitItem {
 }
 
 export const KIT: KitItem[] = [
-  { id: "occhio", label: "Occhio", group: "mano", fits: "Tutto il banco", blurb: "Seleziona. Non taglia, non sposta." },
-  { id: "maneggio", label: "Maneggio", group: "mano", fits: "Assetto", blurb: "Trascina per sollevare e inclinare l'ordigno: mostra cosa c'è sotto. Lasci, e torna giù." },
-  { id: "pinzette", label: "Pinzette", group: "mano", fits: "Ponticelli", blurb: "Staccano un coccodrillo. A coperchio aperto, sul microswitch, è il finale." },
-  { id: "multimetro", label: "Multimetro", group: "misura", fits: "Morsetti", blurb: "Due sonde. Verso, perla, e se la cella passa da quel tratto." },
-  { id: "stetoscopio", label: "Stetoscopio", group: "misura", fits: "Antenna", blurb: "Fa sentire il battito del ricevitore. Contarlo tocca a te." },
-  { id: "nastro", label: "Nastro", group: "misura", fits: "Fili", blurb: "Segna un tratto già letto. Non cambia il circuito." },
-  { id: "tronchese", label: "Tronchese", group: "banco", fits: "Fili", blurb: "Apre un tratto. Solo a banco aperto, solo se sai dov'è." },
-  { id: "cacciavite", label: "Cacciavite", group: "banco", fits: "Chiusure", blurb: "Alza il coperchio. Prima il ponticello su SW-A e SW-B." },
-  { id: "brugola", label: "Brugola", group: "banco", fits: "Vite del grano", blurb: "Serra il grano d'inclinazione. Il cacciavite delle chiusure non entra." },
-  { id: "ponticello", label: "Coccodrilli", group: "banco", fits: "Coppie di morsetti", blurb: "Microswitch, oppure COND + sul carico fittizio. Mai sull'innesco." },
-  { id: "pila", label: "Pila di servizio", group: "banco", fits: "Timer spento", blurb: "Monouso. Riaccende il vetro. Non ricuce il filo dell'alimentazione." },
+  { id: "occhio", key: "o", label: "Occhio", group: "mano", fits: "Tutto il banco", blurb: "Seleziona. Non taglia, non sposta." },
+  { id: "maneggio", key: "g", label: "Maneggio", group: "mano", fits: "Assetto", blurb: "Trascina per sollevare e inclinare l'ordigno: mostra cosa c'è sotto. Lasci, e torna giù." },
+  { id: "pinzette", key: "z", label: "Pinzette", group: "mano", fits: "Ponticelli", blurb: "Staccano un coccodrillo. A coperchio aperto, sul microswitch, è il finale." },
+  { id: "multimetro", key: "m", label: "Multimetro", group: "misura", fits: "Morsetti", blurb: "Due sonde. Verso, perla, e se la cella passa da quel tratto." },
+  { id: "stetoscopio", key: "s", label: "Stetoscopio", group: "misura", fits: "Antenna", blurb: "Fa sentire il battito del ricevitore. Contarlo tocca a te." },
+  { id: "nastro", key: "n", label: "Nastro", group: "misura", fits: "Fili", blurb: "Segna un tratto già letto. Non cambia il circuito." },
+  { id: "tronchese", key: "c", label: "Tronchese", group: "banco", fits: "Fili", blurb: "Apre un tratto. Solo a banco aperto, solo se sai dov'è." },
+  { id: "cacciavite", key: "v", label: "Cacciavite", group: "banco", fits: "Chiusure", blurb: "Alza il coperchio. Prima il ponticello su SW-A e SW-B." },
+  { id: "brugola", key: "b", label: "Brugola", group: "banco", fits: "Vite del grano", blurb: "Serra il grano d'inclinazione. Il cacciavite delle chiusure non entra." },
+  { id: "ponticello", key: "k", label: "Coccodrilli", group: "banco", fits: "Coppie di morsetti", blurb: "Microswitch, oppure COND + sul carico fittizio. Mai sull'innesco." },
+  { id: "pila", key: "l", label: "Pila di servizio", group: "banco", fits: "Timer spento", blurb: "Monouso. Riaccende il vetro. Non ricuce il filo dell'alimentazione." },
 ];
 
 export const KIT_GROUPS: { id: KitGroup; label: string }[] = [

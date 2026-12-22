@@ -1,21 +1,30 @@
-import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
+import { Environment, Lightformer, OrbitControls, useProgress } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Bloom, DepthOfField, EffectComposer, ToneMapping, Vignette } from "@react-three/postprocessing";
-import { ToneMappingMode } from "postprocessing";
-import { Suspense, useEffect, useMemo, useRef } from "react";
+import { ToneMappingMode, type DepthOfFieldEffect } from "postprocessing";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { fx, useGame } from "../store";
 import { Device, inspectPoint, roomDrop } from "./Device";
 import { Finale } from "./Finale";
 import { HandSurface, ToolInHand } from "./Hand";
 
+/** Density and shadow map size by picture quality. */
+const PICTURE = {
+  alta: { dpr: [1, 2] as [number, number], shadow: 2048, samples: 4 },
+  media: { dpr: [1, 1.25] as [number, number], shadow: 1024, samples: 4 },
+  bassa: { dpr: [0.75, 1] as [number, number], shadow: 512, samples: 0 },
+};
+
 export function BombCanvas() {
+  const quality = useGame((s) => s.settings.quality);
   return (
+    <>
     <Canvas
       // three no longer ships the old soft variant: its plain PCF map is the filtered one now.
       shadows="percentage"
-      dpr={[1, 2]}
+      dpr={PICTURE[quality].dpr}
       camera={{ position: [1.85, 1.45, 2.35], fov: 34, near: 0.08, far: 40 }}
       gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping }}
       onCreated={({ gl }) => {
@@ -31,6 +40,7 @@ export function BombCanvas() {
         <Shake>
           <Suspense fallback={null}>
             <Device />
+            <SetReady />
           </Suspense>
         </Shake>
       </HandSurface>
@@ -42,6 +52,8 @@ export function BombCanvas() {
       <DevHandle />
       <Effects />
     </Canvas>
+    <Dressing />
+    </>
   );
 }
 
@@ -55,11 +67,23 @@ function Effects() {
   const bomb = useGame((s) => s.bomb);
   const inspectId = useGame((s) => s.inspectId);
   const exploded = useGame((s) => s.exploded);
-  const focus = useMemo(() => (bomb && inspectId ? inspectPoint(bomb, inspectId, exploded) : null), [bomb, inspectId, exploded]);
+  const quality = useGame((s) => s.settings.quality);
+  const lens = useRef<DepthOfFieldEffect>(null);
+  const at = useRef(new THREE.Vector3());
+  // The pass stays in place and only its focus changes: with everything in range it blurs nothing.
+  // Adding and removing it on a running composer leaves depth buffers in formats that cannot be
+  // copied into each other, and on a real GPU the picture freezes from then on.
+  useEffect(() => {
+    if (!lens.current) return;
+    const point = bomb && inspectId ? inspectPoint(bomb, inspectId, exploded) : null;
+    if (point) at.current.copy(point);
+    lens.current.target = at.current;
+    lens.current.cocMaterial.worldFocusRange = point ? 0.55 : 1000;
+  }, [bomb, inspectId, exploded, on, quality]);
   if (!on) return null;
   return (
-    <EffectComposer multisampling={4}>
-      {focus ? <DepthOfField target={focus} worldFocusRange={0.55} bokehScale={3.2} resolutionScale={0.5} /> : <></>}
+    <EffectComposer key={quality} multisampling={PICTURE[quality].samples}>
+      {quality === "bassa" ? <></> : <DepthOfField ref={lens} worldFocusRange={1000} bokehScale={3.2} resolutionScale={0.5} />}
       {/* Threshold well above white: only lamps, the filament and the displays bleed, not lit leather. */}
       <Bloom mipmapBlur luminanceThreshold={1.7} luminanceSmoothing={0.2} intensity={0.6} radius={0.68} />
       <Vignette offset={0.22} darkness={0.62} />
@@ -70,6 +94,7 @@ function Effects() {
 
 /** Stage lighting. With the UV lamp on, the set goes dark and violet so the hidden mark can glow. */
 function Lights() {
+  const map = useGame((s) => PICTURE[s.settings.quality].shadow);
   const uv = useGame((s) => s.uv && s.phase !== "boot");
   const blackout = useGame((s) => s.phase === "play" && s.mods.includes("luci-basse"));
   const blown = useGame((s) => s.phase === "boom");
@@ -79,12 +104,14 @@ function Lights() {
     <>
       <hemisphereLight args={[uv ? "#7a52d6" : "#f0d2b4", "#1a120e", uv ? 0.5 : 0.55]} />
       <ambientLight intensity={0.18 * dim} />
+      {/* A shadow map keeps the size it was born with: the key rebuilds the lamp when it changes. */}
       <directionalLight
+        key={`sun-${map}`}
         position={[4.2, 7.2, 2.6]}
         intensity={2.6 * dim}
         castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
+        shadow-mapSize-width={map}
+        shadow-mapSize-height={map}
         shadow-camera-far={18}
         // The frustum hugs the table: the same map covers a quarter of the area it used to.
         shadow-camera-left={-2.4}
@@ -96,14 +123,15 @@ function Lights() {
         shadow-radius={4}
       />
       <spotLight
+        key={`key-${map}`}
         position={[-2.4, 3.6, 1.6]}
         angle={0.62}
         penumbra={0.65}
         intensity={24 * dim}
         color={"#ffd2a8"}
         castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
+        shadow-mapSize-width={map}
+        shadow-mapSize-height={map}
         shadow-bias={-0.0004}
         shadow-normalBias={0.02}
         shadow-radius={5}
@@ -141,6 +169,33 @@ function Torch() {
   );
 }
 
+/** Shown while models are on their way: with an empty table and no word, a slow line looks like a fault. */
+function Dressing() {
+  const ready = useGame((s) => s.ready);
+  const { loaded, total } = useProgress();
+  if (ready) return null;
+  const share = total ? loaded / total : 0;
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center bg-bg" role="status">
+      <p className="font-display text-2xl tracking-widest text-fg">ALLESTIMENTO DEL SET</p>
+      <div className="mt-3 h-1 w-64 bg-surface">
+        <div className="h-full bg-lcd transition-[width] duration-200" style={{ width: `${Math.round(share * 100)}%` }} />
+      </div>
+      <p className="mt-2 text-xs text-muted">L'orologio parte quando l'ordigno è sul banco.</p>
+    </div>
+  );
+}
+
+/** Mounted with the set and hidden with it: while anything on the bench is still loading, the clock waits. */
+function SetReady() {
+  const setReady = useGame((s) => s.setReady);
+  useLayoutEffect(() => {
+    setReady(true);
+    return () => setReady(false);
+  }, [setReady]);
+  return null;
+}
+
 function Shake({ children }: { children: React.ReactNode }) {
   const ref = useRef<THREE.Group>(null);
   useFrame((_, delta) => {
@@ -157,7 +212,7 @@ function Shake({ children }: { children: React.ReactNode }) {
       }
     }
     if (!ref.current) return;
-    if (amp <= 0) {
+    if (amp <= 0 || st.paused || !st.settings.shake) {
       ref.current.position.set(0, 0, 0);
       return;
     }
@@ -173,7 +228,7 @@ function Clock() {
     // The reducer clamps a single tick, which covers a stalled tab.
     const d = Math.min(delta, 0.5);
     const st = useGame.getState();
-    if (st.phase !== "play") return;
+    if (st.phase !== "play" || st.paused || !st.ready) return;
     acc.current += d;
     const need = st.listenLeft > 0 ? 0.1 : 0.25;
     if (acc.current >= need) {
@@ -268,6 +323,22 @@ function Controls() {
     controls.current?.target.copy(HOME.target);
     controls.current?.update();
   }, []);
+
+  // In the lobby, on a wide monitor, the panel stands on the left: slide the picture so that
+  // the prop turns in the space beside it instead of behind it. The numbers mirror the panel's.
+  const width = useThree((s) => s.size.width);
+  const height = useThree((s) => s.size.height);
+  useEffect(() => {
+    const cam = camera as THREE.PerspectiveCamera;
+    if (phase !== "boot" || width < 1536) return;
+    const panelEnd = 40 + 1024;
+    cam.zoom = THREE.MathUtils.clamp((width - panelEnd) / 1020, 0.5, 0.9);
+    cam.setViewOffset(width, height, -panelEnd / 2, 0, width, height);
+    return () => {
+      cam.zoom = 1;
+      cam.clearViewOffset();
+    };
+  }, [phase, width, height, camera]);
 
   // The scene is over: step back and take in the whole bench.
   useEffect(() => {

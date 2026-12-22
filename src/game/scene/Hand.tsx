@@ -339,7 +339,7 @@ export function ToolInHand() {
     g.position.lerp(hand.point, k);
     g.quaternion.slerp(scratch.q, k);
     // The last seconds get to the hands.
-    if (st.mode === "ripresa" && st.secondsLeft <= 20) {
+    if (st.mode === "ripresa" && st.settings.shake && st.secondsLeft <= 20) {
       const shake = 0.0015 + (20 - st.secondsLeft) * 0.00022;
       const t = clock.elapsedTime * 31;
       g.position.x += Math.sin(t) * shake;

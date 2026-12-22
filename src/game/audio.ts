@@ -1,5 +1,41 @@
+import type { Settings } from "./settings";
+
 let ctx: AudioContext | null = null;
 let muted = false;
+
+/** Two buses into one master, so effects and score have a fader each. The radio voice is the browser's own and takes its level when it speaks. */
+type Bus = "sfx" | "score";
+let desk: { master: GainNode; sfx: GainNode; score: GainNode } | null = null;
+let levels = { master: 0.8, sfx: 1, score: 0.8, voice: 0.9 };
+
+function bus(name: Bus): AudioNode {
+  if (!desk) {
+    const audio = ctx!;
+    const gain = (value: number, to: AudioNode) => {
+      const g = audio.createGain();
+      g.gain.value = value;
+      g.connect(to);
+      return g;
+    };
+    const master = gain(levels.master, audio.destination);
+    desk = { master, sfx: gain(levels.sfx, master), score: gain(levels.score, master) };
+  }
+  return desk[name];
+}
+
+export function setLevels(s: Pick<Settings, "master" | "sfx" | "score" | "voice">) {
+  levels = { master: s.master, sfx: s.sfx, score: s.score, voice: s.voice };
+  if (!desk || !ctx) return;
+  for (const name of ["master", "sfx", "score"] as const) desk[name].gain.setTargetAtTime(levels[name], ctx.currentTime, 0.03);
+}
+
+/** Holds everything that sounds while the scene is paused. */
+export function holdAudio(held: boolean) {
+  if (held) hushVoice();
+  if (!ctx) return;
+  if (held) void ctx.suspend();
+  else void ctx.resume();
+}
 
 export function setMuted(next: boolean) {
   muted = next;
@@ -26,7 +62,7 @@ function tone(freq: number, dur: number, type: OscillatorType, gain: number, sli
   g.gain.setValueAtTime(gain, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   osc.connect(g);
-  g.connect(ctx.destination);
+  g.connect(bus("sfx"));
   osc.start(t);
   osc.stop(t + dur + 0.02);
 }
@@ -70,7 +106,7 @@ export function boom() {
   g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
   src.connect(filter);
   filter.connect(g);
-  g.connect(ctx.destination);
+  g.connect(bus("sfx"));
   src.start(t);
   tone(90, 0.4, "sine", 0.2, -50);
 }
@@ -113,7 +149,7 @@ export function clap() {
     g.gain.value = 0.5;
     src.connect(band);
     band.connect(g);
-    g.connect(ctx.destination);
+    g.connect(bus("sfx"));
     src.start(t);
   }
 }
@@ -142,7 +178,7 @@ export function startScore() {
   const audio = ctx;
   const out = audio.createGain();
   out.gain.value = muted ? 0 : 1;
-  out.connect(audio.destination);
+  out.connect(bus("score"));
 
   const filter = audio.createBiquadFilter();
   filter.type = "lowpass";
@@ -251,7 +287,7 @@ export function squelch(dur = 0.16) {
   g.gain.linearRampToValueAtTime(0.0001, t + dur);
   src.connect(band);
   band.connect(g);
-  g.connect(ctx.destination);
+  g.connect(bus("sfx"));
   src.start(t);
 }
 
@@ -261,7 +297,7 @@ export function squelch(dur = 0.16) {
  */
 export function radioVoice(text: string) {
   squelch();
-  if (muted || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  if (muted || levels.voice === 0 || typeof window === "undefined" || !("speechSynthesis" in window)) return;
   try {
     const synth = window.speechSynthesis;
     synth.cancel();
@@ -271,7 +307,7 @@ export function radioVoice(text: string) {
     if (voice) line.voice = voice;
     line.rate = 1.08;
     line.pitch = 0.85;
-    line.volume = 0.9;
+    line.volume = levels.voice * levels.master;
     line.onend = () => squelch(0.1);
     synth.speak(line);
   } catch {

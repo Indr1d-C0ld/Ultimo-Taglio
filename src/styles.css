@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Monitors 720–768 lines tall, minus the browser's own bars. */
+@custom-variant short (@media (max-height: 780px));
+
 @theme {
   --color-bg: #100e0c;
   --color-bg-raised: #1a1613;
@@ -13,17 +16,27 @@
   --color-accent-dim: #6e241c;
   --color-lcd: #ffb020;
   --color-ok: #d6e38a;
-  --font-display: "Oswald", "Arial Narrow", sans-serif;
+  --font-display: "Oswald Variable", "Arial Narrow", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
-  --font-sans: "Literata", Georgia, serif;
+  --font-sans: "Literata Variable", Georgia, serif;
   --radius-sm: 2px;
   --radius-md: 6px;
 }
 
 @layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line) transparent;
+  }
+
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-lcd);
+    outline-offset: 1px;
   }
 
   html,
@@ -40,6 +53,10 @@
   }
 }
 
+.font-display {
+  font-weight: 500;
+}
+
 .app-root {
   height: 100dvh;
   min-height: 100dvh;
@@ -48,15 +65,29 @@
     var(--color-bg);
 }
 
+/* Film grain: real noise, over the picture only. Laid over text it was a screen door. */
 .grain {
   pointer-events: none;
-  position: fixed;
+  position: absolute;
   inset: 0;
-  z-index: 50;
-  opacity: 0.14;
+  opacity: 0.09;
   mix-blend-mode: overlay;
-  background-image: radial-gradient(var(--color-fg) 0.6px, transparent 0.6px);
-  background-size: 3px 3px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.4 0 0 0 -.35'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* What the guided rehearsal is pointing at. */
+.guide-aim {
+  animation: guide-aim 1.6s ease-in-out infinite;
+}
+
+@keyframes guide-aim {
+  50% { background: color-mix(in srgb, var(--color-lcd) 22%, transparent); }
+}
+
+.fader {
+  width: 100%;
+  height: 1rem;
+  accent-color: var(--color-lcd);
 }
 
 .lcd-readout {
@@ -155,7 +186,7 @@
   .flash-boom,
   .flash-safe,
   .lcd-hot,
-  .grain {
+  .guide-aim {
     animation: none;
   }
 }

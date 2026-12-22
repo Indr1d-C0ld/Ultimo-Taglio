@@ -33,7 +33,7 @@ export function Film() {
   const ciak = progress.reduce((sum, p) => sum + p.ciak, 0);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-stretch justify-center bg-bg/90 p-2 md:p-6">
+    <div className="fixed inset-0 z-40 flex items-stretch justify-center bg-bg/90 p-6" role="dialog" aria-modal="true" aria-label="Il film">
       <div className="flex h-full w-full max-w-6xl flex-col overflow-hidden rounded-md border border-line bg-bg-raised">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2">
           <div className="min-w-0">

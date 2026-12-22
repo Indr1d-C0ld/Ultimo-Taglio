@@ -2,6 +2,7 @@ import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { bake } from "./bake";
 import type { Archetype } from "../types";
 
 const url = (file: string) => `${import.meta.env.BASE_URL}models/${file}.glb`;
@@ -179,11 +180,21 @@ export function ShellModel({ fit: shell, open, xray }: { fit: ShellFit; open: bo
     const shellMats: THREE.Material[] = [];
     root.traverse((node) => {
       if (spec.drop?.test(node.name)) doomed.push(node);
+    });
+    for (const node of doomed) node.removeFromParent();
+    // Three merged meshes besides the panes: the lid, what x-ray fades, and what it leaves solid.
+    const pane = (node: THREE.Object3D) => spec.glass.test(node.name) && (node as THREE.Mesh).isMesh;
+    const solid = (node: THREE.Object3D) => spec.keep.test(node.name) && (node as THREE.Mesh).isMesh;
+    const lid = root.getObjectByName(spec.lid);
+    const faded = new Set<THREE.Mesh>();
+    if (lid) for (const m of bake(lid, `${spec.file}|lid`, pane)) faded.add(m);
+    for (const m of bake(root, `${spec.file}|body`, (n) => n === lid || pane(n) || solid(n))) faded.add(m);
+    root.traverse((node) => {
       const mesh = node as THREE.Mesh;
       if (!mesh.isMesh) return;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      if (spec.glass.test(mesh.name)) {
+      if (pane(mesh)) {
         mesh.castShadow = false;
         mesh.material = new THREE.MeshPhysicalMaterial({
           color: "#9fc4d6",
@@ -199,21 +210,18 @@ export function ShellModel({ fit: shell, open, xray }: { fit: ShellFit; open: bo
         return;
       }
       // Own copies: x-ray fades them, and the cache hands the same material to every clone.
-      const fade = !spec.keep.test(mesh.name);
       const copy = (m: THREE.Material) => {
         const c = m.clone();
-        if (fade) shellMats.push(c);
+        if (faded.has(mesh)) shellMats.push(c);
         return c;
       };
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(copy) : copy(mesh.material);
     });
-    for (const node of doomed) node.removeFromParent();
     root.updateMatrixWorld(true);
     const pivot = new THREE.Group();
     pivot.position.copy(shell.hinge);
     root.add(pivot);
     pivot.updateMatrixWorld(true);
-    const lid = root.getObjectByName(spec.lid);
     if (lid) pivot.attach(lid);
     return { root, pivot, shellMats };
   }, [scene, spec, shell.hinge]);

@@ -53,7 +53,7 @@ function Face({
 }
 
 export function TimerModule({ selected }: { selected: boolean }) {
-  const prop = useProp("timer", 0.78);
+  const prop = useProp("timer", 0.78, { live: /Indicator_Lens|^Display_Window/ });
   useSelectionGlow(prop, selected, LAMP);
   const lamp = useLamp(prop, /Indicator_Lens/, "#e23b2b");
   const window = useMemo(() => prop.boxOf(prop.parts(/^Display_Window/)[0] ?? prop.object), [prop]);
@@ -112,7 +112,7 @@ function readout(text: string) {
 }
 
 export function KeypadModule({ selected }: { selected: boolean }) {
-  const prop = useProp("tastierino", 0.46);
+  const prop = useProp("tastierino", 0.46, { live: /^Key_\d+|^Display_Window/ });
   useSelectionGlow(prop, selected);
   const dispatch = useGame((s) => s.dispatch);
   const entry = useGame((s) => s.keypad);
@@ -173,7 +173,7 @@ export function BatteryModule({ selected }: { selected: boolean }) {
 }
 
 export function DetonatorModule({ selected }: { selected: boolean }) {
-  const prop = useProp("innesco", 0.42);
+  const prop = useProp("innesco", 0.42, { live: /^Sight_Glass|Indicator_Lens/ });
   useSelectionGlow(prop, selected, /Sight_Glass|Indicator_Lens/);
   const lamp = useLamp(prop, /Indicator_Lens/, "#7dce6a");
   const tube = useMemo(() => {
@@ -220,7 +220,7 @@ export function DetonatorModule({ selected }: { selected: boolean }) {
 }
 
 export function CapModule({ selected }: { selected: boolean }) {
-  const prop = useProp("condensatore", 0.46);
+  const prop = useProp("condensatore", 0.46, { live: /Indicator_Lens/ });
   useSelectionGlow(prop, selected, LAMP);
   const lamp = useLamp(prop, /Indicator_Lens/, "#ffb020");
   const dumped = useGame((s) => s.capDumped);
@@ -233,7 +233,7 @@ export function CapModule({ selected }: { selected: boolean }) {
 }
 
 export function ReceiverModule({ selected }: { selected: boolean }) {
-  const prop = useProp("ricevitore", 0.38);
+  const prop = useProp("ricevitore", 0.38, { live: /Indicator_Lens/ });
   useSelectionGlow(prop, selected, LAMP);
   const lamp = useLamp(prop, /Indicator_Lens/, "#ffb020");
   const beats = useGame((s) => Number(s.bomb?.code[2] ?? 3));
@@ -247,7 +247,7 @@ export function ReceiverModule({ selected }: { selected: boolean }) {
   useFrame(() => {
     // Silent and dark until the stethoscope is on it. Then: `beats` pulses, a pause, and again.
     let on = false;
-    if (listening) {
+    if (listening && !useGame.getState().paused) {
       const t = (performance.now() / 1000 - since.current - 0.5) % beatCycle(beats);
       const index = Math.floor(t / BEAT);
       on = t >= 0 && index < beats && t % BEAT < 0.14;
@@ -263,7 +263,7 @@ export function ReceiverModule({ selected }: { selected: boolean }) {
 }
 
 export function LedsModule({ selected }: { selected: boolean }) {
-  const prop = useProp("lampade", 0.62);
+  const prop = useProp("lampade", 0.62, { live: /^Lamp_\d+/ });
   useSelectionGlow(prop, selected, LAMP);
   const count = useGame((s) => s.bomb?.ledBlink ?? 4);
   const blind = useGame((s) => s.ledsBlind);
@@ -296,7 +296,7 @@ export function LedsModule({ selected }: { selected: boolean }) {
 }
 
 export function TiltModule({ selected }: { selected: boolean }) {
-  const prop = useProp("grano", 0.42);
+  const prop = useProp("grano", 0.42, { live: /^Glass_Tube|^Lock_Screw/ });
   useSelectionGlow(prop, selected, /Glass_Tube/);
   const dispatch = useGame((s) => s.dispatch);
   const locked = useGame((s) => s.tiltLocked);
@@ -356,7 +356,7 @@ function digit(text: string) {
 }
 
 export function DialModule({ selected }: { selected: boolean }) {
-  const prop = useProp("contatore", 0.5);
+  const prop = useProp("contatore", 0.5, { live: /^Wheel_\d+|^Digit_Window_\d+/ });
   useSelectionGlow(prop, selected);
   const digits = useGame((s) => s.dialDigits);
   const dispatch = useGame((s) => s.dispatch);

@@ -10,7 +10,7 @@ sull'isolante.
 
 **Online: <https://timrouter.dns.army/ultimo-taglio/>**
 
-![La valigetta aperta sul banco](docs/img/valigetta.png)
+![La valigetta aperta sul banco](docs/img/valigetta.jpg)
 
 > È un gioco, un tributo ai cliché del cinema: il filo rosso e il filo blu, il timer che
 > si ferma a un secondo, il complice alla radio, il falso finale. Ogni pezzo è un oggetto
@@ -50,6 +50,9 @@ sull'isolante.
   - la **cifra sotto la base**: la camera non ci arriva, bisogna sollevare l'ordigno con
     la mano. E prima va bloccato il grano d'inclinazione;
   - il piatto inciso con le sue bugie («TAGLIA IL ROSSO»).
+- **Prova guidata** per chi comincia: un ordigno facile, senza orologio, in nove passi. La
+  guida legge lo stato della scena, non un copione: chi corre avanti la ritrova già lì, chi
+  sbaglia una cifra viene rimandato a guardare.
 - **Tre modi di giocare**:
   - **Il film**: dodici scene in tre atti, ognuna con la sua regola e il regista che
     commenta;
@@ -62,6 +65,11 @@ sull'isolante.
   della critica, carriera, hall of fame, graduatoria fra interpreti, sedici premi.
   Profili liberi, senza password, esportabili e importabili come codice di testo. Tutto
   resta nel browser.
+- **Sfide**: a fine scena si copia il risultato con un link che apre, a chi lo riceve, lo
+  stesso ordigno con le stesse regole.
+- **Regia**: volumi separati per effetti, colonna sonora e voce, tre qualità d'immagine,
+  scosse disattivabili, schermo intero. In pausa il banco è coperto: non si studia a
+  orologio fermo.
 - **Cinema**: ciak d'apertura, letterbox, colonna sonora di tensione generata al volo,
   profondità di campo e bagliore, esplosione e luce verde di sollievo.
 
@@ -69,20 +77,22 @@ sull'isolante.
 
 | | |
 |---|---|
-| ![Cilindro](docs/img/cilindro.png) | ![Console](docs/img/console.png) |
+| ![Cilindro](docs/img/cilindro.jpg) | ![Console](docs/img/console.jpg) |
 | Il **cilindro**: una capsula nella sua culla. | La **console**: un mobile da regia con la cappa di vetro. |
-| ![Taccuino](docs/img/taccuino.png) | ![Secondo timer](docs/img/gemello.png) |
+| ![Taccuino](docs/img/taccuino.jpg) | ![Secondo timer](docs/img/gemello.jpg) |
 | Il **taccuino**: lo schema si disegna man mano che misuri. | Il **falso finale**: display fermo, e il gemello che conta. |
-| ![Cifra UV sotto la base](docs/img/uv-sotto.png) | ![Radio](docs/img/scheda.png) |
-| La cifra **sotto la base**, visibile solo sollevando la valigetta alla luce UV. | La **scheda**: selezione, appunti e radio. |
+| ![Cifra UV sotto la base](docs/img/uv-sotto.jpg) | ![Radio](docs/img/radio.jpg) |
+| La cifra **sotto la base**, visibile solo sollevando la valigetta alla luce UV. | Il **complice alla radio**: fatti sulla scena, mai quale filo. |
+| ![Prova guidata](docs/img/prova-guidata.jpg) | ![Regia](docs/img/regia.jpg) |
+| La **prova guidata**: un passo alla volta, con i morsetti giusti che si accendono. | La **regia**: volumi, qualità dell'immagine e tutti i comandi. |
 
-**Sala prova**: film, piano sequenza, scena del giorno e scena libera con le regole a scelta.
+**Sala prova**: prova guidata, film, piano sequenza, scena del giorno e scena libera con le regole a scelta.
 
-![Sala prova](docs/img/sala-prova.png)
+![Sala prova](docs/img/sala-prova.jpg)
 
 **Titoli di coda**: la scheda di una scena, con punteggio e fasi.
 
-![Scheda di scena](docs/img/titoli-di-coda.png)
+![Scheda di scena](docs/img/titoli-di-coda.jpg)
 
 ## Avvio
 
@@ -91,7 +101,7 @@ Serve Node.js 22 o successivo.
 ```bash
 npm install
 npm run dev        # server di sviluppo
-npm test           # 49 test: generazione, circuito, logica, bilanciamento, statistiche
+npm test           # 56 test: generazione, circuito, logica, guida, bilanciamento, statistiche
 npm run build      # controllo dei tipi + sito statico in dist/
 ```
 
@@ -104,6 +114,9 @@ Il build è un sito statico con base relativa: si serve da qualunque cartella. L
 |---|---|
 | Trascina / rotella | Orbita e zoom della camera |
 | Doppio clic su un modulo | Ispezione ravvicinata (Esc per tornare) |
+| `O` `G` `Z` · `M` `S` `N` · `C` `V` `B` `K` `L` | Attrezzi: occhio, maneggio, pinzette · multimetro, stetoscopio, nastro · tronchese, cacciavite, brugola, coccodrilli, pila |
+| `Q` | Torna all'attrezzo di prima |
+| `P` | Pausa |
 | `T` | Taccuino: schema del circuito |
 | `U` `X` `E` | Lampada UV, raggi, vista esplosa |
 | `F` `R` | Inquadra la selezione, camera a casa |
@@ -124,9 +137,13 @@ continua a muovere la camera.
 | `src/game/campaign.ts` | Il film: dodici scene e le regole di scena |
 | `src/game/sequence.ts` | Piano sequenza |
 | `src/game/stats.ts`, `save.ts` | Scheda di scena, punteggio, premi, profili |
+| `src/game/guide.ts` | Prova guidata: il passo giusto letto dallo stato della scena |
+| `src/game/share.ts` | Sfide: link e testo del risultato |
+| `src/game/settings.ts` | Preferenze: volumi, qualità, scosse |
 | `src/game/audio.ts` | Suoni, colonna di tensione e voce della radio (Web Audio) |
 | `src/game/scene/` | Scena 3D: gusci, moduli, fili, attrezzi in mano, finale |
-| `src/game/ui/` | Interfaccia: sala prova, scheda, taccuino, registro, film |
+| `src/game/scene/bake.ts` | Fusione delle geometrie ferme e indice dei triangoli per il puntatore |
+| `src/game/ui/` | Interfaccia: sala prova, scheda, taccuino, registro, film, regia |
 | `public/models/` | Modelli 3D in formato GLB |
 | `deploy/` | Pubblicazione su un server Apache (script e configurazione) |
 
@@ -136,6 +153,12 @@ Vite 8, React 19, TypeScript, three.js con React Three Fiber e drei, postprocess
 zustand, Tailwind 4, vitest. La logica è un riduttore puro senza dipendenze dalla scena:
 i test la giocano per intero su centinaia di semi.
 
+I modelli arrivano come decine di parti ciascuno: quelle che non si muovono e non si
+accendono vengono fuse al caricamento, e un BVH (`three-mesh-bvh`) tiene leggero il
+puntatore. A 1920×1080, su una GeForce RTX 3060, i fotogrammi al secondo sono più che
+raddoppiati rispetto alla 0.1. I caratteri sono serviti dal sito: a runtime non c'è
+nessuna risorsa esterna.
+
 ## Origine e crediti
 
 - La prima versione è nata come prototipo in Grok App Builder; qui è stata riscritta in
@@ -143,7 +166,7 @@ i test la giocano per intero su centinaia di semi.
   statistiche, cliché).
 - I modelli 3D di carrozzerie e moduli sono stati generati con
   [Thrixel](https://thrixel.com) da descrizioni testuali. Gli attrezzi sono procedurali.
-- Caratteri: IBM Plex Mono, Literata e Oswald, da Google Fonts.
+- Caratteri: IBM Plex Mono, Literata e Oswald (SIL Open Font License), via Fontsource.
 - Sviluppato con [Claude Code](https://claude.com/claude-code).
 
 ## Licenza
@@ -159,3 +182,17 @@ ridistribuirlo alle stesse condizioni, senza alcuna garanzia.
   una voce italiana; altrove restano il fruscio e il testo.
 - Statistiche e profili vivono nel `localStorage` del browser: per portarli altrove si
   usa l'esportazione dal camerino.
+
+## Novità
+
+**0.2.0**
+
+- Corretto un difetto grave della 0.1: con gli effetti accesi, uscendo da un'ispezione
+  ravvicinata l'immagine restava congelata.
+- Prova guidata, sfide con link, pausa, regia, scorciatoie per tutti gli attrezzi.
+- L'orologio aspetta che i modelli siano sul banco; barra di caricamento.
+- Borsa compatta con tutti gli attrezzi in vista, registro di scena consultabile, grana
+  solo sull'immagine e non più sui testi.
+- Più del doppio dei fotogrammi al secondo.
+
+**0.1.0** — prima versione pubblica.

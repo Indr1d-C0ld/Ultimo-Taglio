@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import { beep, blip, boom, clamp, clap, hushVoice, radioVoice, setMuted, setTension, snip, startScore, stopScore, unlockAudio, win } from "./audio";
+import { beep, blip, boom, clamp, clap, holdAudio, hushVoice, radioVoice, setLevels, setMuted, setTension, snip, startScore, stopScore, unlockAudio, win } from "./audio";
+import { GUIDE } from "./guide";
 import { initialState, reduce } from "./logic";
 import {
   activeProfile,
@@ -11,8 +12,9 @@ import {
   selectProfile,
   type Save,
 } from "./save";
+import { loadSettings, storeSettings, type Settings } from "./settings";
 import { earnedAwards, recordOf, type RunRecord } from "./stats";
-import type { Action, RunState } from "./types";
+import type { Action, RunState, Tool } from "./types";
 
 export const fx = { shake: 0 };
 
@@ -34,6 +36,22 @@ function writeFlag(key: string, value: boolean) {
 }
 
 interface UiState {
+  /** Models and typefaces are in: until then the clock does not run. */
+  ready: boolean;
+  setReady: (ready: boolean) => void;
+  /** The scene is stopped and the bench covered. */
+  paused: boolean;
+  setPaused: (paused: boolean) => void;
+  settings: Settings;
+  setSettings: (patch: Partial<Settings>) => void;
+  /** The control room: volumes, picture, commands. */
+  regia: boolean;
+  toggleRegia: () => void;
+  /** The guided rehearsal: a teacher at the shoulder, one step at a time. */
+  guided: boolean;
+  startGuided: () => void;
+  /** The tool held before this one, for the swap key. */
+  lastTool: Tool;
   archive: boolean;
   sound: boolean;
   /** Mirror of what is in storage, so the screens re-render when it changes. */
@@ -154,9 +172,40 @@ function toRun(s: GameStore): RunState {
 export const useGame = create<GameStore>((set, get) => ({
   ...initialState(),
   archive: false,
-  sound: true,
+  sound: readFlag("ultimo-taglio-suono", true),
+  ready: false,
+  setReady: (ready) => {
+    if (get().ready !== ready) set({ ready });
+  },
+  paused: false,
+  setPaused: (paused) => {
+    const st = get();
+    if (st.paused === paused || (paused && st.phase !== "play")) return;
+    holdAudio(paused);
+    set({ paused, ...(paused ? { hoverId: null } : {}) });
+  },
+  settings: loadSettings(),
+  setSettings: (patch) => {
+    const settings = { ...get().settings, ...patch };
+    setLevels(settings);
+    storeSettings(settings);
+    set({ settings });
+  },
+  regia: false,
+  toggleRegia: () => set({ regia: !get().regia }),
+  guided: false,
+  startGuided: () => {
+    get().dispatch({ type: "start", seed: GUIDE.seed, difficulty: GUIDE.difficulty, mode: "prova" });
+    set({ guided: true });
+  },
+  lastTool: "occhio",
   dispatch: (action) => {
     const prev = get();
+    // A paused scene can only be left or started over.
+    if (prev.paused) {
+      if (action.type !== "start" && action.type !== "abort") return;
+      get().setPaused(false);
+    }
     if (action.type === "start" || action.type === "pointer-terminal" || action.type === "keypad") unlockAudio();
     const next = reduce(toRun(prev), action);
     if (prev.phase === "play" && next.phase === "boom") fx.shake = 0.28;
@@ -194,13 +243,13 @@ export const useGame = create<GameStore>((set, get) => ({
         beep(next.secondsLeft <= 5 ? 1760 : next.secondsLeft <= 10 ? 1400 : 880);
       }
     }
-    let filed: Partial<UiState> = {};
+    let filed: Partial<UiState> = action.type === "tool" && action.tool !== prev.tool ? { lastTool: prev.tool } : {};
     if (prev.phase === "play" && (next.phase === "safe" || next.phase === "boom")) {
       filed = file(next, next.phase);
     } else if (action.type === "abort" && prev.phase === "play" && prev.tally.elapsed >= 10) {
       filed = file(toRun(prev), "abort");
     }
-    if (action.type === "start") set({ ...next, ...filed, archive: false, panel: null, film: false, take: prev.take + 1, notebook: false, notebookNudge: false, newAwards: [], inspectId: null, hoverId: null, codePad: ["", "", "", ""] });
+    if (action.type === "start") set({ ...next, ...filed, archive: false, panel: null, film: false, guided: false, lastTool: "occhio", take: prev.take + 1, notebook: false, notebookNudge: false, newAwards: [], inspectId: null, hoverId: null, codePad: ["", "", "", ""] });
     else if (action.type === "abort") set({ ...next, ...filed, inspectId: null, hoverId: null });
     // The first reading of a scene points at the notebook instead of opening it: the sheet is
     // wide, and landing on the bench mid-measurement it would cover the very posts being probed.
@@ -256,6 +305,7 @@ export const useGame = create<GameStore>((set, get) => ({
   toggleSound: () => {
     const sound = !get().sound;
     setMuted(!sound);
+    writeFlag("ultimo-taglio-suono", sound);
     set({ sound });
   },
 }));
@@ -263,4 +313,14 @@ export const useGame = create<GameStore>((set, get) => ({
 export function emitView(type: "zoom-in" | "zoom-out" | "reset" | "focus") {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent("ut-view", { detail: type }));
+}
+
+setLevels(useGame.getState().settings);
+setMuted(!useGame.getState().sound);
+
+// Leaving the tab stops the frame loop, and with it the clock: say so, instead of letting the score play to nobody.
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) useGame.getState().setPaused(true);
+  });
 }

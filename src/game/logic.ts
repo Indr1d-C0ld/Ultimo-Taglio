@@ -188,7 +188,7 @@ function describePair(s: RunState, a: string, b: string): { text: string; wireId
 
 function guards(s: RunState): { ok: boolean; reason: string } {
   const bomb = s.bomb!;
-  if (!s.lidOpen) return { ok: false, reason: `${bomb.cover} ancora chiuso` };
+  if (!s.lidOpen) return { ok: false, reason: `${bomb.cover} ancora ${shut(bomb)}` };
   if (bomb.gates.cap && !s.capDumped) return { ok: false, reason: "condensatore di scena ancora carico" };
   if (bomb.gates.keypad && !s.codeUnlocked) return { ok: false, reason: "sportello del codice ancora chiuso" };
   return { ok: true, reason: "" };
@@ -432,7 +432,7 @@ function onTerminal(s: RunState, id: string): RunState {
   const bomb = s.bomb;
   let n: RunState = { ...s, selectedId: ownerOf(bomb, id) };
   if (interior(id) && !n.lidOpen) {
-    return say(n, `Il ${bomb.cover} copre i morsetti interni. Prima la chiusura, poi le mani.`, "warn");
+    return say(n, `${cap(theCover(bomb))} copre i morsetti interni. Prima la chiusura, poi le mani.`, "warn");
   }
   if (n.tool === "multimetro") return probe(n, id);
   if (n.tool === "ponticello") return jumper(n, id);
@@ -534,7 +534,7 @@ function onWire(s: RunState, id: string): RunState {
   let n: RunState = { ...s, selectedId: id };
   if (!live(s)) return n;
   if (n.tool === "nastro") {
-    if (!n.lidOpen) return say(n, `Non raggiungi i fili con il ${bomb.cover} chiuso.`, "warn");
+    if (!n.lidOpen) return say(n, `Non raggiungi i fili con ${theCover(bomb)} ${shut(bomb)}.`, "warn");
     const on = n.markedIds.includes(id);
     const markedIds = on ? n.markedIds.filter((item) => item !== id) : [...n.markedIds, id];
     return say(
@@ -551,7 +551,7 @@ function onWire(s: RunState, id: string): RunState {
       : "capi non ancora misurati";
     return say(n, `${colorName(wire.color)}, ${ends}. Impugna la tronchese per tagliare.`, "info");
   }
-  if (!n.lidOpen) return say(n, `Non raggiungi i fili con il ${bomb.cover} chiuso.`, "warn");
+  if (!n.lidOpen) return say(n, `Non raggiungi i fili con ${theCover(bomb)} ${shut(bomb)}.`, "warn");
   if (n.cutIds.includes(id)) return say(n, "Questo tratto è già tagliato.", "info");
 
   if (wire.role === "trappola") {
@@ -664,18 +664,24 @@ function know(s: RunState, id: string): string[] {
   return s.knownWireIds.includes(id) ? s.knownWireIds : [...s.knownWireIds, id];
 }
 
+/** Lid and glass are masculine, the canopy is not: every sentence about the cover goes through here. */
+const canopy = (b: Bomb) => b.archetype === "cilindro";
+const theCover = (b: Bomb) => `${canopy(b) ? "la" : "il"} ${b.cover}`;
+const ajar = (b: Bomb) => (canopy(b) ? "aperta" : "aperto");
+const shut = (b: Bomb) => (canopy(b) ? "chiusa" : "chiuso");
+
 function onLatch(s: RunState): RunState {
   if (!live(s) || !s.bomb) return { ...s, selectedId: "latch" };
   const bomb = s.bomb;
   let n: RunState = { ...s, selectedId: "latch" };
   if (n.tool === "brugola") return say(n, "La brugola è per la vite del grano, non per le chiusure.", "info");
   if (n.tool !== "cacciavite") return say(n, "Le chiusure vogliono il cacciavite, non le mani nude.", "info");
-  if (n.lidOpen) return say(n, `Il ${bomb.cover} è già aperto.`, "info");
+  if (n.lidOpen) return say(n, `${cap(theCover(bomb))} è già ${ajar(bomb)}.`, "info");
   if (bomb.gates.pressure && !n.pressureShunted) {
-    return boom(n, `Il microswitch sotto il ${bomb.cover} ha chiuso il contatto. Andava ponticellato prima.`);
+    return boom(n, `Il microswitch sotto ${theCover(bomb)} ha chiuso il contatto. Andava ponticellato prima.`);
   }
   n = { ...n, lidOpen: true };
-  return say(n, `${cap(bomb.cover)} aperto. I moduli di scena sono raggiungibili.`, "good");
+  return say(n, `${cap(bomb.cover)} ${ajar(bomb)}. I moduli di scena sono raggiungibili.`, "good");
 }
 
 function onTilt(s: RunState): RunState {
@@ -861,7 +867,7 @@ function hintFor(s: RunState): { text: string; gives?: "uv" | "blinks" | "morse"
   if (b.gates.pressure && !s.pressureShunted) {
     return { text: "Ponticella SW-A e SW-B, i due morsetti sulla chiusura, prima di usare il cacciavite." };
   }
-  if (!s.lidOpen) return { text: `Cacciavite sulle chiusure: il ${b.cover} si apre solo con la sicura inserita.` };
+  if (!s.lidOpen) return { text: `Cacciavite sulle chiusure: ${theCover(b)} si apre solo con la sicura inserita.` };
   if (b.gates.cap && !s.capDumped) {
     return { text: "Ponticella COND + sul CARICO FITTIZIO. Mai sull'INNESCO." };
   }

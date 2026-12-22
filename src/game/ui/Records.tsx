@@ -16,6 +16,7 @@ import {
   type RunRecord,
 } from "../stats";
 import { useGame, type Panel } from "../store";
+import { ShareButton } from "./Share";
 import type { Archetype, Difficulty } from "../types";
 
 const TABS: { id: Panel; label: string }[] = [
@@ -50,7 +51,7 @@ export function Records() {
   const name = useGame((s) => activeProfile(s.save).name);
   if (!panel) return null;
   return (
-    <div className="fixed inset-0 z-40 flex items-stretch justify-center bg-bg/90 p-2 md:p-6">
+    <div className="fixed inset-0 z-40 flex items-stretch justify-center bg-bg/90 p-6" role="dialog" aria-modal="true" aria-label="Registro di scena">
       <div className="flex h-full w-full max-w-6xl flex-col overflow-hidden rounded-md border border-line bg-bg-raised">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2">
           <div className="min-w-0">
@@ -168,6 +169,9 @@ function SceneSheet() {
       <p className="mt-1 text-sm text-muted">
         {run.outcome === "safe" ? grade.line : run.reason} {ARCHETYPES[run.archetype].name}, {DIFFICULTY_COPY[run.difficulty]?.label.toLowerCase()}, seme {run.seed}.
       </p>
+      <div className="max-w-sm">
+        <ShareButton run={run} />
+      </div>
       <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-4">
         <Tile label="Punteggio" value={points(run.score)} note={seedBest > run.score ? `Record su questo seme: ${points(seedBest)}` : undefined} />
         <Tile label="Sul display" value={run.outcome === "safe" ? formatClock(run.left) : "00:00"} note={`su ${formatClock(run.budget)}`} />

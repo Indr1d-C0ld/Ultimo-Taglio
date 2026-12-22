@@ -8,9 +8,12 @@ import {
   Hand,
   Hexagon,
   Link2,
+  Pause,
+  Play,
   RotateCcw,
   Scan,
   Scissors,
+  SlidersHorizontal,
   Sparkles,
   Stethoscope,
   Sun,
@@ -37,10 +40,14 @@ import { AWARDS, GRADES, dailySeed } from "../stats";
 import { Records } from "./Records";
 import { Film } from "./Film";
 import { Notebook } from "./Notebook";
+import { Kbd, Regia } from "./Regia";
+import { guideStep } from "../guide";
+import { parseChallenge } from "../share";
+import { ShareButton } from "./Share";
 import { chainDifficulty, chainResults, chainSeed, firstLink, nextLink } from "../sequence";
 import { MODIFIERS, modBonus, toggleMod, nextScene, sceneById, stopLine, ciakOf, filmProgress } from "../campaign";
 import { emitView, useGame } from "../store";
-import { TUNING } from "../tuning";
+import { TUNING, tuningFor } from "../tuning";
 import type { Difficulty, Mode, Modifier, ModuleKind, Tool } from "../types";
 
 const ICONS: Record<Tool, ComponentType<{ className?: string }>> = {
@@ -82,21 +89,32 @@ export function App() {
       const st = useGame.getState();
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+      // Browser shortcuts (reload, find, copy) are not ours to answer.
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === "Escape") {
-        if (st.film) st.toggleFilm();
+        if (st.regia) st.toggleRegia();
+        else if (st.paused) st.setPaused(false);
+        else if (st.film) st.toggleFilm();
         else if (st.panel) st.closePanel();
         else if (st.inspectId && !st.archive) st.setInspect(null);
         else st.toggleArchive();
         return;
       }
-      if (st.archive || st.panel || st.film || st.phase !== "play") return;
+      if (st.archive || st.panel || st.film || st.regia || st.phase !== "play") return;
+      const key = event.key.toLowerCase();
+      if (key === "p") st.setPaused(!st.paused);
+      if (st.paused) return;
+      const item = KIT.find((k) => k.key === key);
+      if (item) st.dispatch({ type: "tool", tool: item.id });
+      if (key === "q") st.dispatch({ type: "tool", tool: st.lastTool });
       if (event.key === "t" || event.key === "T") st.toggleNotebook();
       if (event.key === "e" || event.key === "E") st.dispatch({ type: "toggle", key: "exploded" });
       if (event.key === "x" || event.key === "X") st.dispatch({ type: "toggle", key: "xray" });
       if (event.key === "u" || event.key === "U") st.dispatch({ type: "toggle", key: "uv" });
       if (event.key === "f" || event.key === "F") emitView("focus");
       if (event.key === "r" || event.key === "R") emitView("reset");
-      if (event.key === "Enter") st.dispatch({ type: "keypad", key: "OK" });
+      // On a focused button Enter already means "press it".
+      if (event.key === "Enter" && target?.tagName !== "BUTTON") st.dispatch({ type: "keypad", key: "OK" });
       if (event.key === "Backspace") st.dispatch({ type: "keypad", key: "C" });
       if (/^[0-9]$/.test(event.key)) st.dispatch({ type: "keypad", key: event.key });
     };
@@ -110,12 +128,13 @@ export function App() {
       <div className="relative min-h-0 flex-1">
         <div className="absolute inset-0" style={{ touchAction: "none" }}>
           <Viewport />
+          <div className="grain" aria-hidden />
         </div>
         <div className="pointer-events-none absolute inset-0 z-10 flex">
           <ToolRail />
           <div className="relative min-w-0 flex-1">
             {phase === "boot" && (
-              <div className="pointer-events-none absolute inset-0 flex items-end justify-center p-3 md:items-center">
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-3 2xl:justify-start 2xl:pl-10">
                 <Boot />
               </div>
             )}
@@ -141,12 +160,13 @@ export function App() {
           </div>
           <Dossier />
         </div>
+        <PauseCurtain />
       </div>
       <LogBar />
       {archive && <Archive />}
       <Records />
       <Film />
-      <div className="grain" aria-hidden />
+      <Regia />
     </div>
   );
 }
@@ -154,7 +174,9 @@ export function App() {
 function Viewport() {
   const [View, setView] = useState<ComponentType | null>(null);
   useEffect(() => {
-    void import("../scene/BombCanvas").then((mod) => setView(() => mod.BombCanvas));
+    // Displays and key legends are painted on canvas once: the typeface has to be there first.
+    const type = document.fonts?.load('600 16px "IBM Plex Mono"').catch(() => []) ?? Promise.resolve([]);
+    void Promise.all([import("../scene/BombCanvas"), type]).then(([mod]) => setView(() => mod.BombCanvas));
   }, []);
   if (!View) {
     return (
@@ -199,6 +221,9 @@ function Header() {
   const toggleSound = useGame((s) => s.toggleSound);
   const toggleArchive = useGame((s) => s.toggleArchive);
   const openPanel = useGame((s) => s.openPanel);
+  const paused = useGame((s) => s.paused);
+  const setPaused = useGame((s) => s.setPaused);
+  const toggleRegia = useGame((s) => s.toggleRegia);
   const progress = useGame((s) =>
     s.bomb
       ? `${s.phase}|${s.pressureShunted}|${s.lidOpen}|${s.tiltLocked}|${s.capDumped}|${s.codeUnlocked}|${s.dialMatched}`
@@ -236,8 +261,16 @@ function Header() {
           <p>{mode === "prova" ? "PROVA" : "RIPRESA"}</p>
           {dead && phase === "play" && <p className="text-lcd">display spento</p>}
         </div>
+        {phase === "play" && (
+          <IconButton label={paused ? "Riprendi (P)" : "Pausa (P)"} onClick={() => setPaused(!paused)}>
+            {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
+          </IconButton>
+        )}
         <IconButton label={sound ? "Suono acceso" : "Suono spento"} onClick={toggleSound}>
           {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+        </IconButton>
+        <IconButton label="Regia: suono, immagine, comandi" onClick={toggleRegia}>
+          <SlidersHorizontal className="size-4" />
         </IconButton>
         <IconButton label="Registro e statistiche" onClick={() => openPanel(phase === "boot" ? "carriera" : "partita")}>
           <Trophy className="size-4" />
@@ -256,62 +289,61 @@ function PingReadout() {
     const senso = s.bomb.wires.find((w) => w.role === "senso");
     if (senso && s.cutIds.includes(senso.id)) return "";
     const elapsed = s.bomb.seconds - s.secondsLeft;
-    const every = TUNING[s.bomb.difficulty].pingEvery;
+    const every = tuningFor(s.bomb.difficulty, s.mods).pingEvery;
     const mod = elapsed % every;
     const until = mod === 0 ? every : every - mod;
     return `ping ${Math.ceil(until)}s`;
   });
   if (!label) return null;
-  return <p className="hidden text-[10px] tracking-widest text-accent sm:block">{label}</p>;
+  return <p className="whitespace-nowrap text-[10px] tracking-widest text-accent">{label}</p>;
 }
 
 function ToolRail() {
   const phase = useGame((s) => s.phase);
   if (phase === "boot") return null;
   return (
-    <div className="pointer-events-auto hidden w-60 shrink-0 flex-col border-r border-line bg-bg-raised/95 md:flex">
+    <div className="pointer-events-auto flex w-60 shrink-0 flex-col border-r border-line bg-bg-raised/95">
       <KitList />
     </div>
   );
 }
 
+/** One line per tool, all in sight on any monitor; what a tool is for is told below, for the one pointed at or in hand. */
 function KitList() {
   const tool = useGame((s) => s.tool);
   const dispatch = useGame((s) => s.dispatch);
   const phase = useGame((s) => s.phase);
   const cell = useGame((s) => s.cellSpare);
-  const hand = kitItem(tool);
+  const wanted = useGame((s) => (s.guided ? guideStep(s, s.codePad)?.tool : undefined));
+  const [look, setLook] = useState<Tool | null>(null);
+  const shown = kitItem(look ?? tool);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b border-line px-3 py-2">
-        <p className="font-display text-sm tracking-[0.18em] text-fg">BORSA DI SCENA</p>
-        <p className="text-xs text-muted">In mano: {hand.label}</p>
-      </div>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-2">
+      <p className="border-b border-line px-3 py-2 font-display text-sm tracking-[0.18em] text-fg">BORSA DI SCENA</p>
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2" onMouseLeave={() => setLook(null)}>
         {KIT_GROUPS.map((group) => (
           <div key={group.id}>
             <p className="px-1 text-[10px] tracking-[0.2em] text-lcd">{group.label.toUpperCase()}</p>
-            <div className="mt-1 space-y-1">
+            <div className="mt-0.5 space-y-0.5">
               {KIT.filter((item) => item.group === group.id).map((item) => {
                 const Icon = ICONS[item.id];
                 const spent = item.id === "pila" && !cell;
+                const on = tool === item.id;
                 return (
                   <button
                     key={item.id}
                     type="button"
                     disabled={phase !== "play"}
-                    onClick={() => {
-                      dispatch({ type: "tool", tool: item.id });
-                    }}
-                    className={`flex w-full items-start gap-2 rounded-sm border px-2 py-2 text-left ${tool === item.id ? "border-accent bg-surface" : "border-line"}`}
+                    aria-pressed={on}
+                    onMouseEnter={() => setLook(item.id)}
+                    onFocus={() => setLook(item.id)}
+                    onBlur={() => setLook(null)}
+                    onClick={() => dispatch({ type: "tool", tool: item.id })}
+                    className={`flex h-8 w-full items-center gap-2 rounded-sm border px-2 text-left text-sm short:h-7 ${on ? "border-accent bg-surface text-fg" : wanted === item.id ? "guide-aim border-lcd text-fg" : "border-transparent text-muted hover:border-line hover:text-fg"} ${spent ? "opacity-50" : ""}`}
                   >
-                    <Icon className="mt-0.5 size-4 shrink-0 text-fg" />
-                    <span className="min-w-0">
-                      <span className="block text-sm text-fg">{spent ? "Pila esaurita" : item.label}</span>
-                      <span className="block text-[11px] leading-snug text-muted">
-                        {item.fits}. {item.blurb}
-                      </span>
-                    </span>
+                    <Icon className="size-4 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">{spent ? "Pila esaurita" : item.label}</span>
+                    <Kbd>{item.key.toUpperCase()}</Kbd>
                   </button>
                 );
               })}
@@ -320,10 +352,15 @@ function KitList() {
         ))}
         <div>
           <p className="px-1 text-[10px] tracking-[0.2em] text-lcd">SGUARDI</p>
-          <div className="mt-1 grid grid-cols-4 gap-1">
+          <div className="mt-1 grid grid-cols-4 gap-1 short:grid-cols-8 short:gap-0.5">
             <ViewButtons disabled={phase !== "play"} />
           </div>
         </div>
+      </div>
+      <div className="min-h-24 shrink-0 border-t border-line px-3 py-2 text-xs leading-snug text-muted">
+        <p className="font-display tracking-[0.12em] text-fg">{shown.label}</p>
+        <p className="text-lcd">{shown.fits}</p>
+        <p className="mt-0.5">{shown.blurb}</p>
       </div>
     </div>
   );
@@ -338,16 +375,16 @@ function ViewButtons({ disabled }: { disabled: boolean }) {
   const toggleEffects = useGame((s) => s.toggleEffects);
   return (
     <>
-      <RailButton label="Ultravioletto" active={uv} disabled={disabled} onClick={() => dispatch({ type: "toggle", key: "uv" })}>
+      <RailButton label="Ultravioletto (U)" active={uv} disabled={disabled} onClick={() => dispatch({ type: "toggle", key: "uv" })}>
         <Sun className="size-4" />
       </RailButton>
-      <RailButton label="Raggi" active={xray} disabled={disabled} onClick={() => dispatch({ type: "toggle", key: "xray" })}>
+      <RailButton label="Raggi (X)" active={xray} disabled={disabled} onClick={() => dispatch({ type: "toggle", key: "xray" })}>
         <Scan className="size-4" />
       </RailButton>
-      <RailButton label="Esploso" active={exploded} disabled={disabled} onClick={() => dispatch({ type: "toggle", key: "exploded" })}>
+      <RailButton label="Esploso (E)" active={exploded} disabled={disabled} onClick={() => dispatch({ type: "toggle", key: "exploded" })}>
         <Boxes className="size-4" />
       </RailButton>
-      <RailButton label="Inquadra" disabled={disabled} onClick={() => emitView("focus")}>
+      <RailButton label="Inquadra (F)" disabled={disabled} onClick={() => emitView("focus")}>
         <Crosshair className="size-4" />
       </RailButton>
       <RailButton label="Zoom avanti" disabled={disabled} onClick={() => emitView("zoom-in")}>
@@ -356,7 +393,7 @@ function ViewButtons({ disabled }: { disabled: boolean }) {
       <RailButton label="Zoom indietro" disabled={disabled} onClick={() => emitView("zoom-out")}>
         <ZoomOut className="size-4" />
       </RailButton>
-      <RailButton label="Camera" disabled={disabled} onClick={() => emitView("reset")}>
+      <RailButton label="Camera a casa (R)" disabled={disabled} onClick={() => emitView("reset")}>
         <RotateCcw className="size-4" />
       </RailButton>
       <RailButton label={effects ? "Effetti di lente: accesi" : "Effetti di lente: spenti"} active={effects} onClick={toggleEffects}>
@@ -536,6 +573,7 @@ function Dossier() {
   ];
   return (
     <aside className="pointer-events-auto flex w-80 shrink-0 flex-col border-l border-line bg-bg-raised/95">
+      <GuideCard />
       <div className="flex shrink-0 border-b border-line" role="tablist">
         {tabs.map((t) => (
           <button
@@ -562,6 +600,57 @@ function Dossier() {
         </button>
       )}
     </aside>
+  );
+}
+
+/** The guided rehearsal, pinned above the sheet so that it never covers the bench. */
+function GuideCard() {
+  // The step is rebuilt on every read: compare it as text, or the store would re-render without end.
+  const raw = useGame((s) => (s.guided ? JSON.stringify(guideStep(s, s.codePad)) : "null"));
+  const step = JSON.parse(raw) as ReturnType<typeof guideStep>;
+  if (!step) return null;
+  return (
+    <div className="shrink-0 border-b border-lcd bg-surface p-3" aria-live="polite">
+      <div className="flex items-baseline justify-between">
+        <p className="text-[10px] tracking-[0.2em] text-lcd">PROVA GUIDATA</p>
+        <p className="font-mono text-[10px] text-muted">
+          {step.n} / {step.of}
+        </p>
+      </div>
+      <div className="mt-1 h-0.5 bg-line">
+        <div className="h-full bg-lcd transition-[width] duration-500" style={{ width: `${((step.n - 1) / step.of) * 100}%` }} />
+      </div>
+      <p className="mt-2 font-display tracking-[0.1em] text-fg">{step.title}</p>
+      <p className="mt-1 text-sm leading-snug text-fg">{step.text}</p>
+      <p className="mt-1.5 text-xs leading-snug text-muted">{step.why}</p>
+      {[4, 5, 6, 8].includes(step.n) && <CodePad />}
+    </div>
+  );
+}
+
+/** Drawn over bench and sheets alike: a stopped clock is not a chance to study in peace. */
+function PauseCurtain() {
+  const paused = useGame((s) => s.paused);
+  const setPaused = useGame((s) => s.setPaused);
+  const toggleRegia = useGame((s) => s.toggleRegia);
+  const dispatch = useGame((s) => s.dispatch);
+  if (!paused) return null;
+  return (
+    <div className="absolute inset-0 z-30 flex items-center justify-center bg-bg" role="dialog" aria-modal="true" aria-label="Pausa">
+      <div className="w-72 text-center">
+        <p className="font-display text-5xl tracking-[0.2em] text-fg">PAUSA</p>
+        <p className="mt-2 text-sm text-muted">Macchina ferma, banco coperto. Il conto riparte da dov'era.</p>
+        <button type="button" autoFocus onClick={() => setPaused(false)} className="mt-6 h-12 w-full rounded-sm bg-accent font-display text-lg tracking-[0.18em] text-fg">
+          RIPRENDI
+        </button>
+        <button type="button" onClick={toggleRegia} className="mt-2 h-10 w-full rounded-sm border border-line text-sm text-fg">
+          Suono, immagine e comandi
+        </button>
+        <button type="button" onClick={() => dispatch({ type: "abort" })} className="mt-2 h-10 w-full text-sm text-muted">
+          Abbandona la scena
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -915,17 +1004,38 @@ function Notes() {
   );
 }
 
+const TONE = { bad: "text-accent", good: "text-ok", warn: "text-lcd", info: "text-muted" } as const;
+
+/** The latest line, with the one before it fading out beside; a click unrolls the whole register. */
 function LogBar() {
   const log = useGame((s) => s.log);
-  const last = log.slice(-2);
+  const phase = useGame((s) => s.phase);
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [phase]);
+  const last = log.at(-1);
+  const before = log.at(-2);
   return (
-    <div className="z-20 flex h-14 shrink-0 items-center gap-4 overflow-hidden border-t border-line bg-bg px-3 text-xs md:h-12 md:px-4 md:text-sm">
-      {last.length === 0 && <span className="text-faint">Il registro di scena è vuoto.</span>}
-      {last.map((line) => (
-        <span key={line.id} className={line.tone === "bad" ? "text-accent" : line.tone === "good" ? "text-ok" : line.tone === "warn" ? "text-lcd" : "text-muted"}>
-          {line.text}
-        </span>
-      ))}
+    <div className="relative z-20 shrink-0">
+      {open && (
+        <ol className="absolute inset-x-0 bottom-full max-h-[50vh] space-y-1 overflow-y-auto border-t border-line bg-bg px-4 py-3 text-sm" aria-label="Registro di scena">
+          {[...log].reverse().map((line) => (
+            <li key={line.id} className={TONE[line.tone]}>
+              {line.text}
+            </li>
+          ))}
+        </ol>
+      )}
+      <button
+        type="button"
+        disabled={!log.length}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        title={open ? "Chiudi il registro" : "Apri il registro di scena"}
+        className="flex h-12 w-full items-center gap-6 border-t border-line bg-bg px-4 text-left text-sm leading-tight"
+      >
+        {last ? <span className={`line-clamp-2 min-w-0 flex-1 ${TONE[last.tone]}`}>{last.text}</span> : <span className="text-faint">Il registro di scena è vuoto.</span>}
+        {before && !open && <span className="hidden w-1/4 shrink-0 truncate text-faint xl:block">{before.text}</span>}
+      </button>
     </div>
   );
 }
@@ -933,26 +1043,32 @@ function LogBar() {
 function Boot() {
   const dispatch = useGame((s) => s.dispatch);
   const toggleArchive = useGame((s) => s.toggleArchive);
-  const [seed, setSeed] = useState("CIAK01");
-  const [difficulty, setDifficulty] = useState<Difficulty>("caratterista");
+  // A shared link opens on the scene it carries, ready to shoot.
+  const [dare] = useState(() => parseChallenge(location.search));
+  const [seed, setSeed] = useState(() => dare?.seed ?? randomSeed());
+  const [difficulty, setDifficulty] = useState<Difficulty>(dare?.difficulty ?? "caratterista");
   const [mode, setMode] = useState<Mode>("ripresa");
   const openPanel = useGame((s) => s.openPanel);
   const performer = useGame((s) => activeProfile(s.save).name);
   const toggleFilm = useGame((s) => s.toggleFilm);
   const filmDone = useGame((s) => filmProgress(activeProfile(s.save).runs).filter((p) => p.done).length);
   const daily = dailySeed(new Date());
-  const [rules, setRules] = useState<Modifier[]>([]);
+  const [rules, setRules] = useState<Modifier[]>(dare?.mods ?? []);
   const bonus = modBonus(rules);
   const bestChain = useGame((s) => chainResults(activeProfile(s.save).runs)[0]?.scenes ?? 0);
 
-  useEffect(() => {
-    setSeed(randomSeed());
-  }, []);
+  const startGuided = useGame((s) => s.startGuided);
+  const novice = useGame((s) => !activeProfile(s.save).runs.some((r) => r.outcome === "safe"));
+  const start = () => {
+    // Taken up: a reload should not throw the same dare again.
+    if (dare) history.replaceState(null, "", location.pathname);
+    dispatch({ type: "start", seed, difficulty, mode, mods: rules });
+  };
 
   return (
-    <section className="pointer-events-auto max-h-[90dvh] w-full max-w-5xl overflow-y-auto rounded-md border border-line bg-bg-raised/95 p-4 md:max-h-full md:p-5">
+    <section className="pointer-events-auto max-h-[90dvh] w-full max-w-5xl overflow-y-auto rounded-md border border-line bg-bg-raised/95 p-5 md:max-h-full short:p-3">
       <p className="text-xs tracking-[0.22em] text-lcd">PROTOCOLLO DI SCENA</p>
-      <h1 className="font-display text-4xl leading-none tracking-wide text-fg md:text-5xl">ULTIMO TAGLIO</h1>
+      <h1 className="font-display text-5xl leading-none tracking-wide text-fg short:text-3xl">ULTIMO TAGLIO</h1>
       <p className="mt-2 text-sm text-muted">
         Un ordigno da film, diverso a ogni seme. Si orbita, si apre, si misura, si taglia. Nessun colore è una regola.
       </p>
@@ -968,8 +1084,19 @@ function Boot() {
       </div>
       <button
         type="button"
+        onClick={startGuided}
+        className={`mt-3 flex w-full items-center justify-between gap-3 rounded-sm border p-3 text-left ${novice ? "border-lcd bg-surface" : "border-line"}`}
+      >
+        <span>
+          <span className="block font-display text-lg tracking-[0.14em] text-fg">PROVA GUIDATA</span>
+          <span className="block text-sm text-muted">Un ordigno facile, senza orologio, spiegato un passo alla volta.</span>
+        </span>
+        {novice && <span className="shrink-0 rounded-sm bg-lcd px-2 py-0.5 font-display text-xs tracking-[0.1em] text-bg">INIZIA QUI</span>}
+      </button>
+      <button
+        type="button"
         onClick={toggleFilm}
-        className="mt-3 flex w-full items-center justify-between gap-3 rounded-sm border border-accent bg-surface p-3 text-left"
+        className="mt-2 flex w-full items-center justify-between gap-3 rounded-sm border border-line bg-surface p-3 text-left"
       >
         <span>
           <span className="block font-display text-lg tracking-[0.14em] text-fg">IL FILM</span>
@@ -1010,6 +1137,11 @@ function Boot() {
       </div>
         </div>
         <div>
+      {dare ? (
+        <p className="mb-2 rounded-sm border border-lcd px-3 py-2 text-sm text-fg">
+          <span className="font-display tracking-[0.12em] text-lcd">SFIDA RICEVUTA.</span> La scena del link è già pronta qui sotto: stesso ordigno, stesse regole.
+        </p>
+      ) : null}
       <p className="text-[10px] tracking-[0.2em] text-muted">SCENA LIBERA</p>
       <div className="mt-1 grid grid-cols-3 gap-1">
         {(Object.keys(DIFFICULTY_COPY) as Difficulty[]).map((id) => (
@@ -1089,7 +1221,7 @@ function Boot() {
       {rules.length > 0 && <p className="mt-1 text-xs text-lcd">{rules.map((m) => MODIFIERS[m].text).join(" ")}</p>}
       <button
         type="button"
-        onClick={() => dispatch({ type: "start", seed, difficulty, mode, mods: rules })}
+        onClick={start}
         className="mt-3 h-12 w-full rounded-sm bg-accent font-display text-lg tracking-[0.18em] text-fg"
       >
         AZIONE
@@ -1116,6 +1248,8 @@ function EndCard() {
   const campaign = useGame((s) => s.campaign);
   const cause = useGame((s) => s.endCause);
   const toggleFilm = useGame((s) => s.toggleFilm);
+  const guided = useGame((s) => s.guided);
+  const startGuided = useGame((s) => s.startGuided);
   const chain = useGame((s) => s.chain);
   // Select the register itself and derive from it: a selector that builds a new object every read loops forever.
   const runs = useGame((s) => activeProfile(s.save).runs);
@@ -1181,8 +1315,26 @@ function EndCard() {
       <p className="mt-2 font-mono text-sm text-lcd">
         {seed} · {ok ? formatClock(seconds) : "00:00"} · {mode === "prova" ? "prova" : "ripresa"}
       </p>
+      {guided && ok && <p className="mt-3 border-l-2 border-lcd pl-3 text-sm text-fg">È tutto qui: sicura, apertura, codice, misura, taglio. Il film comincia con una scena come questa, ma con l'orologio acceso.</p>}
+      {run && !guided && <ShareButton run={run} />}
       <div className="mt-4 flex gap-2">
-        {chain ? (
+        {guided ? (
+          <>
+            <button type="button" className={`h-11 flex-1 rounded-sm text-sm text-fg ${ok ? "border border-line" : "bg-accent"}`} onClick={startGuided}>
+              Rifai la prova
+            </button>
+            <button
+              type="button"
+              className={`h-11 flex-1 rounded-sm text-sm text-fg ${ok ? "bg-accent" : "border border-line"}`}
+              onClick={() => {
+                dispatch({ type: "abort" });
+                toggleFilm();
+              }}
+            >
+              Vai al film
+            </button>
+          </>
+        ) : chain ? (
           <button
             type="button"
             className="h-11 flex-1 rounded-sm bg-accent text-sm text-fg"
@@ -1202,7 +1354,7 @@ function EndCard() {
             {scene ? "Rigira la scena" : "Stesso seme"}
           </button>
         )}
-        {chain ? null : scene ? (
+        {guided || chain ? null : scene ? (
           <button
             type="button"
             className="h-11 flex-1 rounded-sm border border-line text-sm text-fg"
@@ -1246,14 +1398,8 @@ function Archive() {
   }, [article.id]);
 
   return (
-    <div className="fixed inset-0 z-30 flex items-stretch justify-center bg-bg/90 p-2 md:p-6">
+    <div className="fixed inset-0 z-40 flex items-stretch justify-center bg-bg/90 p-6" role="dialog" aria-modal="true" aria-label="Archivio di scena">
       <div className="flex h-full w-full max-w-5xl flex-col overflow-hidden rounded-md border border-line bg-bg-raised md:flex-row">
-        <div className="flex items-center justify-between border-b border-line p-3 md:hidden">
-          <p className="font-display tracking-widest">ARCHIVIO</p>
-          <button type="button" className="grid size-11 place-items-center" onClick={toggleArchive} aria-label="Chiudi archivio">
-            <X className="size-4" />
-          </button>
-        </div>
         <nav className="flex gap-1 overflow-x-auto border-b border-line p-2 md:w-64 md:flex-col md:overflow-y-auto md:border-r md:border-b-0">
           {bomb && (
             <button type="button" onClick={() => setId("questa")} className={`h-11 shrink-0 rounded-sm px-3 text-left text-sm ${id === "questa" ? "bg-surface text-fg" : "text-muted"}`}>
@@ -1272,7 +1418,7 @@ function Archive() {
           ))}
         </nav>
         <article className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
-          <div className="mb-4 hidden items-start justify-between md:flex">
+          <div className="mb-4 flex items-start justify-between">
             <p className="text-xs tracking-[0.2em] text-lcd">ARCHIVIO DI SCENA</p>
             <button type="button" className="grid size-11 place-items-center text-muted" onClick={toggleArchive} aria-label="Chiudi archivio">
               <X className="size-4" />
@@ -1352,7 +1498,7 @@ function Sequence() {
 
 function IconButton({ children, label, onClick }: { children: React.ReactNode; label: string; onClick: () => void }) {
   return (
-    <button type="button" aria-label={label} onClick={onClick} className="grid size-11 place-items-center rounded-sm border border-line text-fg">
+    <button type="button" aria-label={label} title={label} onClick={onClick} className="grid size-10 place-items-center rounded-sm border border-line text-fg hover:border-muted">
       {children}
     </button>
   );
@@ -1378,7 +1524,7 @@ function RailButton({
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className={`grid h-11 w-full place-items-center rounded-sm border text-fg disabled:opacity-40 ${active ? "border-accent bg-accent-dim" : "border-line text-muted"}`}
+      className={`grid h-9 w-full place-items-center rounded-sm border text-fg short:h-7 disabled:opacity-40 ${active ? "border-accent bg-accent-dim" : "border-line text-muted"}`}
     >
       {children}
     </button>

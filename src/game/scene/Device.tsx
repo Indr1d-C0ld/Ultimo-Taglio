@@ -1,7 +1,8 @@
 import { Billboard } from "@react-three/drei";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { guideStep } from "../guide";
 import { colorHex, terminalLabel } from "../palette";
 import { useGame } from "../store";
 import type { Bomb, Module, Vec3, Wire } from "../types";
@@ -272,7 +273,8 @@ function Post({ id, position, rotation, owner }: { id: string; position: Vec3; r
     return !!wire && (wire.a === id || wire.b === id);
   });
   const named = useGame((s) => !!owner && s.inspectId === owner);
-  const lit = pending || hovered || wired;
+  const aimed = useGame((s) => s.guided && !!guideStep(s, s.codePad)?.posts.includes(id));
+  const lit = pending || hovered || wired || aimed;
   const tone = pending ? "#ffb020" : hovered ? "#fff2c4" : "#ffd27a";
   return (
     <group position={position}>
@@ -323,7 +325,8 @@ function Tag({ text }: { text: string }) {
     <Billboard position={[0, 0.085, 0]}>
       <mesh renderOrder={20}>
         <planeGeometry args={[width, 0.034]} />
-        <meshBasicMaterial map={map} toneMapped={false} transparent depthTest={false} />
+        {/* Always drawn, and still in the depth buffer: otherwise the lens blurs it by whatever stands behind. */}
+        <meshBasicMaterial map={map} toneMapped={false} transparent depthFunc={THREE.AlwaysDepth} depthWrite />
       </mesh>
     </Billboard>
   );
@@ -643,9 +646,38 @@ function Jumper({ bomb, a, b, exploded }: { bomb: Bomb; a: string; b: string; ex
 }
 
 function Hero() {
+  const ref = useRef<THREE.Group>(null);
+  // On show in the lobby: a slow turntable.
+  useFrame((_, delta) => {
+    if (ref.current && useGame.getState().settings.shake) ref.current.rotation.y += Math.min(delta, 0.1) * 0.14;
+  });
   return (
-    <group position={[0, benchY("valigetta"), 0]}>
+    <group ref={ref} position={[0, benchY("valigetta"), 0]}>
       <ShellModel fit={SHELLS.valigetta!} open={false} xray={false} />
+      {/* A dressed case, not an empty one. It fills in as the models land; the shell does not wait. */}
+      <Suspense fallback={null}>
+        <group position={[0, 0, -0.22]}>
+          <TimerModule selected={false} />
+        </group>
+        <group position={[-0.74, 0, -0.16]}>
+          <BatteryModule selected={false} />
+        </group>
+        <group position={[0.74, 0, -0.12]}>
+          <DetonatorModule selected={false} />
+        </group>
+        <group position={[-0.74, 0, 0.3]}>
+          <KeypadModule selected={false} />
+        </group>
+        <group position={[0.74, 0, 0.34]}>
+          <CapModule selected={false} />
+        </group>
+        <group position={[0.02, 0, -0.56]}>
+          <LedsModule selected={false} />
+        </group>
+        <group position={[0.02, 0, 0.5]}>
+          <HarnessModule selected={false} />
+        </group>
+      </Suspense>
     </group>
   );
 }
