@@ -236,6 +236,11 @@ ridistribuirlo alle stesse condizioni, senza alcuna garanzia.
 
 ## Novità
 
+**0.5.1**
+
+- L'avviso «Il computer faticava» resta a schermo sette secondi pieni anche se il cambio di
+  livello blocca l'immagine, e ricompare sempre quando serve.
+
 **0.5.0**
 
 - Qualità automatica: se il computer fatica l'immagine si alleggerisce da sola. Chi aveva

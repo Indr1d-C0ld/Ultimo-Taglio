@@ -185,6 +185,9 @@ change it and share it under the same terms, with no warranty of any kind.
 
 ## What's new
 
+**0.5.1** — the notice that the picture has been made lighter stays up for seven full seconds
+even when the change stalls the screen, and always comes back when it is due.
+
 **0.5.0** — automatic picture quality, with a ceiling on pixels for very dense screens; new
 sound for the blast, the cut and its sparks, the clapperboard, the cover and the happy
 ending; an ambience for the set, with its own fader.

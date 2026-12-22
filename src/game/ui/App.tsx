@@ -482,13 +482,22 @@ function HoverChip() {
 /** The game has made the picture lighter by itself: say it once, and where to change it back. */
 function PictureNotice() {
   const notice = useGame((s) => s.notice);
-  const [seen, setSeen] = useState(0);
+  const drop = useGame((s) => s.dropNotice);
   useEffect(() => {
     if (!notice) return;
-    const id = setTimeout(() => setSeen(notice.id), 7000);
-    return () => clearTimeout(id);
-  }, [notice]);
-  if (!notice || notice.id === seen) return null;
+    // Seven seconds of moving picture, not of clock: the change that brings the notice also stalls
+    // the screen, and the slower the machine the less of a plain timeout would be left to read it.
+    let shown = 0;
+    let last = performance.now();
+    let id = requestAnimationFrame(function count(now) {
+      shown += Math.min(now - last, 200);
+      last = now;
+      if (shown >= 7000) drop();
+      else id = requestAnimationFrame(count);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [notice, drop]);
+  if (!notice) return null;
   return (
     <div role="status" className="pointer-events-none absolute inset-x-0 bottom-14 flex justify-center px-3">
       <p className="panel px-3 py-1.5 text-xs text-fg">

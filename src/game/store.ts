@@ -54,8 +54,9 @@ interface UiState {
   setSettings: (patch: Partial<Settings>) => void;
   /** The game changed the picture level by itself; the player is told only when something was taken away. */
   autoSettle: (quality: Quality, lighter: boolean) => void;
-  /** Passing word on screen. The number makes the same word show twice. */
-  notice: { id: number; quality: Quality } | null;
+  /** Passing word on screen: the level the picture was taken down to. Whoever shows it drops it. */
+  notice: { quality: Quality } | null;
+  dropNotice: () => void;
   /** The control room: volumes, picture, commands. */
   regia: boolean;
   toggleRegia: () => void;
@@ -216,8 +217,9 @@ export const useGame = create<GameStore>((set, get) => ({
   notice: null,
   autoSettle: (quality, lighter) => {
     get().setSettings({ quality });
-    set({ notice: lighter ? { id: (get().notice?.id ?? 0) + 1, quality } : null });
+    set({ notice: lighter ? { quality } : null });
   },
+  dropNotice: () => set({ notice: null }),
   regia: false,
   toggleRegia: () => set({ regia: !get().regia }),
   guided: false,
