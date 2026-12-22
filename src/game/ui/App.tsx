@@ -4,6 +4,8 @@ import {
   BookOpen,
   Boxes,
   Cable,
+  Check,
+  ChevronRight,
   Crosshair,
   Eye,
   Hand,
@@ -45,6 +47,7 @@ import { Kbd, LangSwitch, Regia } from "./Regia";
 import { guideStep } from "../guide";
 import { parseChallenge } from "../share";
 import { ShareButton } from "./Share";
+import { Readout } from "./Readout";
 import { chainDifficulty, chainResults, chainSeed, firstLink, nextLink } from "../sequence";
 import { MODIFIERS, modBonus, toggleMod, nextScene, sceneById, stopLine, ciakOf, filmProgress } from "../campaign";
 import { emitView, useGame } from "../store";
@@ -86,6 +89,7 @@ export function App() {
   const phase = useGame((s) => s.phase);
   const archive = useGame((s) => s.archive);
   const endKey = useGame((s) => s.endReason);
+  const quality = useGame((s) => s.settings.quality);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -126,20 +130,17 @@ export function App() {
   }, []);
 
   return (
-    <div className="app-root flex flex-col">
+    <div className="app-root flex flex-col" data-quality={quality}>
       <Header />
       <div className="relative min-h-0 flex-1">
         <div className="absolute inset-0" style={{ touchAction: "none" }}>
           <Viewport />
-          <div className="grain" aria-hidden />
         </div>
         <div className="pointer-events-none absolute inset-0 z-10 flex">
           <ToolRail />
           <div className="relative min-w-0 flex-1">
             {phase === "boot" && (
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-3 2xl:justify-start 2xl:pl-10">
-                <Boot />
-              </div>
+              <Boot />
             )}
             {(phase === "boom" || phase === "safe") && (
               <div className="pointer-events-none absolute inset-0">
@@ -152,6 +153,7 @@ export function App() {
                 </div>
               </div>
             )}
+            {phase === "play" && <div className="viewfinder" aria-hidden="true" />}
             <OpeningSlate />
             <TiltGauge />
             <BridgeMeter />
@@ -178,7 +180,7 @@ function Viewport() {
   const [View, setView] = useState<ComponentType | null>(null);
   useEffect(() => {
     // Displays and key legends are painted on canvas once: the typeface has to be there first.
-    const type = document.fonts?.load('600 16px "IBM Plex Mono"').catch(() => []) ?? Promise.resolve([]);
+    const type = Promise.all(['600 16px "IBM Plex Mono"', '600 16px "Oswald Variable"'].map((f) => document.fonts?.load(f))).catch(() => []);
     void Promise.all([import("../scene/BombCanvas"), type]).then(([mod]) => setView(() => mod.BombCanvas));
   }, []);
   if (!View) {
@@ -235,33 +237,27 @@ function Header() {
   const urgent = phase === "play" && mode === "ripresa" && (seconds <= 15 || twin !== null);
 
   return (
-    <header className="z-20 flex shrink-0 items-center gap-3 border-b border-line bg-bg-raised px-3 py-2 md:px-4">
-      <div className="min-w-0">
-        <p className="font-display text-lg leading-none tracking-[0.18em] text-fg md:text-xl">ULTIMO TAGLIO</p>
-        <p className="truncate text-xs text-muted">{bomb ? bomb.title : t("Sala prova · copione di scena")}</p>
+    <header className="masthead z-20 flex h-15 shrink-0 items-center gap-4 px-4">
+      <div className="min-w-0 shrink-0">
+        <p className="font-display text-xl leading-none tracking-[0.18em] text-fg">ULTIMO TAGLIO</p>
+        <p className="mt-1 max-w-64 truncate text-xs leading-none text-muted">{bomb ? bomb.title : t("Sala prova · copione di scena")}</p>
       </div>
-      <div className="ml-auto flex items-center gap-2">
-        {phase === "play" && (
-          <div className="hidden items-center gap-1 xl:flex">
-            {list.map((stage) => (
-              <span
-                key={stage.id}
-                className={`whitespace-nowrap rounded-sm border px-1.5 py-1 text-[11px] ${stage.done ? "border-ok text-ok" : "border-line text-faint"}`}
-              >
-                {stage.label}
-              </span>
-            ))}
+      {phase === "play" && <FilmStrip list={list} />}
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        {phase !== "boot" && (
+          <div className={`lcd-window ${urgent ? "lcd-hot" : ""}`}>
+            <Readout text={twin !== null ? formatClock(twin) : (phase === "play" && !dead) || phase === "safe" || phase === "boom" ? formatClock(seconds) : "--:--"} />
           </div>
         )}
-        <div className={`lcd-readout text-2xl md:text-4xl ${urgent ? "lcd-hot" : ""}`}>
-          {twin !== null ? formatClock(twin) : (phase === "play" && !dead) || phase === "safe" || phase === "boom" ? formatClock(seconds) : "––:––"}
-        </div>
         {twin !== null && <p className="text-xs tracking-widest text-accent">{t("GEMELLO")}</p>}
         <PingReadout />
-        <div className="hidden text-xs text-muted sm:block">
-          <p>{mode === "prova" ? t("PROVA") : t("RIPRESA")}</p>
+        {phase !== "boot" && <div className="text-xs text-muted">
+          <p className="flex items-center gap-1.5 tracking-wider">
+            <span className={`size-2 rounded-full ${mode === "ripresa" && phase === "play" && !paused ? "rec-dot" : "bg-faint"}`} />
+            {mode === "prova" ? t("PROVA") : t("RIPRESA")}
+          </p>
           {dead && phase === "play" && <p className="text-lcd">{t("display spento")}</p>}
-        </div>
+        </div>}
         {phase === "play" && (
           <IconButton label={paused ? t("Riprendi (P)") : t("Pausa (P)")} onClick={() => setPaused(!paused)}>
             {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
@@ -285,6 +281,21 @@ function Header() {
   );
 }
 
+/** The scene as a strip of film: frames already shot are exposed, the next one is in the gate. */
+function FilmStrip({ list }: { list: ReturnType<typeof stages> }) {
+  const next = list.findIndex((stage) => !stage.done && !stage.optional);
+  return (
+    <ol className="film-strip flex min-w-0">
+      {list.map((stage, i) => (
+        <li key={stage.id} title={stage.label} className={`film-frame ${stage.done ? "film-done" : i === next ? "film-gate" : ""}`}>
+          {stage.done ? <Check className="size-3 shrink-0" /> : <span className="font-mono text-[10px]">{i + 1}</span>}
+          <span className={i === next ? "" : "hidden min-[1760px]:inline"}>{stage.label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function PingReadout() {
   const label = useGame((s) => {
     if (s.phase !== "play" || s.mode !== "ripresa" || !s.bomb?.gates.receiver || s.codeUnlocked) return "";
@@ -304,7 +315,7 @@ function ToolRail() {
   const phase = useGame((s) => s.phase);
   if (phase === "boot") return null;
   return (
-    <div className="pointer-events-auto flex w-60 shrink-0 flex-col border-r border-line bg-bg-raised/95">
+    <div className="pointer-events-auto side side-left flex w-60 shrink-0 flex-col">
       <KitList />
     </div>
   );
@@ -341,7 +352,7 @@ function KitList() {
                     onFocus={() => setLook(item.id)}
                     onBlur={() => setLook(null)}
                     onClick={() => dispatch({ type: "tool", tool: item.id })}
-                    className={`flex h-8 w-full items-center gap-2 rounded-sm border px-2 text-left text-sm short:h-7 ${on ? "border-accent bg-surface text-fg" : wanted === item.id ? "guide-aim border-lcd text-fg" : "border-transparent text-muted hover:border-line hover:text-fg"} ${spent ? "opacity-50" : ""}`}
+                    className={`tool flex h-8 w-full items-center gap-2 rounded-sm border px-2 text-left text-sm short:h-7 ${on ? "tool-on text-fg" : wanted === item.id ? "guide-aim border-lcd text-fg" : "border-transparent text-muted hover:border-line hover:text-fg"} ${spent ? "opacity-50" : ""}`}
                   >
                     <Icon className="size-4 shrink-0" />
                     <span className="min-w-0 flex-1 truncate">{spent ? t("Pila esaurita") : item.label}</span>
@@ -420,7 +431,10 @@ function OpeningSlate() {
       <div className="letterbox top-0" />
       <div className="letterbox bottom-0" />
       <div className="absolute inset-0 flex items-center justify-center">
-        <div className="slate-card w-72 border-2 border-fg bg-bg/95 p-3 font-mono text-fg">
+        <div className="slate-card w-80 font-mono text-fg">
+          <div className="slate-arm" />
+          <div className="slate-arm slate-arm-fixed" />
+          <div className="slate-board p-4">
           <p className="border-b border-fg pb-1 font-display text-xl tracking-[0.2em]">ULTIMO TAGLIO</p>
           <div className="mt-2 grid grid-cols-2 gap-x-3 text-sm">
             <p className="text-muted">{t("SCENA")}</p>
@@ -431,6 +445,7 @@ function OpeningSlate() {
             <p className="truncate text-right">{performer}</p>
           </div>
           <p className="mt-2 border-t border-fg pt-1 text-xs text-muted">{film || shell}</p>
+          </div>
         </div>
       </div>
     </div>
@@ -458,7 +473,7 @@ function HoverChip() {
   if (!text) return null;
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3">
-      <p className="rounded-sm border border-line bg-bg-raised/95 px-3 py-1 font-mono text-xs text-fg">{text}</p>
+      <p className="panel px-3 py-1 font-mono text-xs text-fg">{text}</p>
     </div>
   );
 }
@@ -471,7 +486,7 @@ function SceneRules() {
   if (phase !== "play" || !title) return null;
   return (
     <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center px-48">
-      <div className="max-w-md rounded-sm border border-line bg-bg-raised/90 px-3 py-1 text-center">
+      <div className="max-w-md panel px-3 py-1 text-center">
         <p className="font-display text-sm tracking-[0.14em] text-fg">{title}</p>
         {mods.length > 0 && <p className="text-[11px] text-lcd">{mods.map((m) => MODIFIERS[m].label).join(" · ")}</p>}
       </div>
@@ -488,7 +503,7 @@ function NotebookNudge() {
     <button
       type="button"
       onClick={toggleNotebook}
-      className="pointer-events-auto absolute bottom-3 left-3 rounded-sm border border-lcd bg-bg-raised/95 px-3 py-2 text-left text-xs text-fg"
+      className="pointer-events-auto absolute bottom-3 left-3 panel panel-lit px-3 py-2 text-left text-xs text-fg"
     >{t("Prima lettura segnata sul taccuino.")}<span className="ml-2 text-lcd">{t("Apri lo schema (T)")}</span>
     </button>
   );
@@ -503,7 +518,7 @@ function InspectBar() {
   const setInspect = useGame((s) => s.setInspect);
   if (!name) return null;
   return (
-    <div className="pointer-events-auto absolute left-3 top-3 max-w-xs rounded-sm border border-accent bg-bg-raised/95 p-2">
+    <div className="pointer-events-auto absolute left-3 top-3 max-w-xs panel panel-hot p-2">
       <p className="text-[10px] tracking-[0.2em] text-lcd">{t("ISPEZIONE")}</p>
       <p className="font-display tracking-[0.14em] text-fg">{name}</p>
       <p className="mt-1 text-xs text-muted">{blurb}</p>
@@ -519,10 +534,10 @@ function BridgeMeter() {
   if (phase !== "play") return null;
   const pct = Math.round(Math.min(1, bridge) * 100);
   return (
-    <div className="pointer-events-none absolute right-3 top-3 w-40 rounded-sm border border-line bg-bg-raised/90 p-2">
+    <div className="pointer-events-none absolute right-3 top-3 w-40 panel p-2">
       <p className="text-xs text-muted">{t("Ponte di scena")}</p>
-      <div className="mt-1 h-1.5 bg-surface">
-        <div className={`h-full ${hot || bridge > 0.5 ? "bg-accent" : "bg-lcd"}`} style={{ width: `${pct}%` }} />
+      <div className="meter mt-1.5">
+        <div className={`h-full ${hot || bridge > 0.5 ? "meter-hot" : ""}`} style={{ width: `${pct}%` }} />
       </div>
       <p className={`mt-1 text-[10px] tracking-widest ${hot ? "text-accent" : "text-muted"}`}>
         {hot ? t("IN SALITA") : t("TENUTO")} · {pct}%
@@ -538,10 +553,10 @@ function TiltGauge() {
   const tool = useGame((s) => s.tool);
   if (tool !== "maneggio" || ratio <= 0) return null;
   return (
-    <div className="pointer-events-none absolute left-1/2 top-3 w-36 -translate-x-1/2 rounded-sm border border-line bg-bg-raised/90 p-2">
+    <div className="pointer-events-none absolute left-1/2 top-3 w-36 -translate-x-1/2 panel p-2">
       <p className="text-xs text-muted">{t("Grano di scena")}</p>
-      <div className="mt-1 h-1.5 bg-surface">
-        <div className={`h-full ${ratio > 0.75 ? "bg-accent" : "bg-lcd"}`} style={{ width: `${Math.round(ratio * 100)}%` }} />
+      <div className="meter mt-1.5">
+        <div className={`h-full ${ratio > 0.75 ? "meter-hot" : ""}`} style={{ width: `${Math.round(ratio * 100)}%` }} />
       </div>
     </div>
   );
@@ -570,7 +585,7 @@ function Dossier() {
     { id: "radio", label: t("Radio"), count: asked },
   ];
   return (
-    <aside className="pointer-events-auto flex w-80 shrink-0 flex-col border-l border-line bg-bg-raised/95">
+    <aside className="pointer-events-auto side side-right flex w-80 shrink-0 flex-col">
       <GuideCard />
       <div className="flex shrink-0 border-b border-line" role="tablist">
         {tabs.map((t) => (
@@ -632,11 +647,11 @@ function PauseCurtain() {
   const dispatch = useGame((s) => s.dispatch);
   if (!paused) return null;
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center bg-bg" role="dialog" aria-modal="true" aria-label={t("Pausa")}>
+    <div className="absolute inset-0 z-30 flex items-center justify-center curtain" role="dialog" aria-modal="true" aria-label={t("Pausa")}>
       <div className="w-72 text-center">
         <p className="font-display text-5xl tracking-[0.2em] text-fg">{t("PAUSA")}</p>
         <p className="mt-2 text-sm text-muted">{t("Macchina ferma, banco coperto. Il conto riparte da dov'era.")}</p>
-        <button type="button" autoFocus onClick={() => setPaused(false)} className="mt-6 h-12 w-full rounded-sm bg-accent font-display text-lg tracking-[0.18em] text-fg">{t("RIPRENDI")}</button>
+        <button type="button" autoFocus onClick={() => setPaused(false)} className="mt-6 h-12 w-full rounded-sm cta font-display text-lg tracking-[0.18em] text-fg">{t("RIPRENDI")}</button>
         <button type="button" onClick={toggleRegia} className="mt-2 h-10 w-full rounded-sm border border-line text-sm text-fg">{t("Suono, immagine e comandi")}</button>
         <button type="button" onClick={() => dispatch({ type: "abort" })} className="mt-2 h-10 w-full text-sm text-muted">{t("Abbandona la scena")}</button>
       </div>
@@ -875,7 +890,7 @@ function ListenButton() {
         dispatch({ type: "tool", tool: "stetoscopio" });
         dispatch({ type: "listen" });
       }}
-      className="mt-3 h-11 w-full rounded-sm bg-accent text-sm text-fg"
+      className="mt-3 h-11 w-full rounded-sm cta text-sm text-fg"
     >
       {left > 0 ? t("In ascolto: conta i battiti…") : t("Stetoscopio sull'antenna")}
     </button>
@@ -1040,67 +1055,48 @@ function Boot() {
   };
 
   return (
-    <section className="pointer-events-auto max-h-[90dvh] w-full max-w-5xl overflow-y-auto rounded-md border border-line bg-bg-raised/95 p-5 md:max-h-full short:p-3">
-      <p className="text-xs tracking-[0.22em] text-lcd">{t("PROTOCOLLO DI SCENA")}</p>
-      <h1 className="font-display text-5xl leading-none tracking-wide text-fg short:text-3xl">ULTIMO TAGLIO</h1>
-      <p className="mt-2 text-sm text-muted">{t("Un ordigno da film, diverso a ogni seme. Si orbita, si apre, si misura, si taglia. Nessun colore è una regola.")}</p>
-      <div className="mt-4 grid grid-cols-2 items-start gap-6">
-        <div>
-      <div className="mt-3 flex items-center justify-between gap-2 rounded-sm border border-line px-3 py-2">
-        <p className="min-w-0 truncate text-sm text-muted">
-          {t("Interprete:")} <span className="text-fg">{performer}</span>
-        </p>
-        <button type="button" onClick={() => openPanel("camerino")} className="h-9 shrink-0 rounded-sm border border-line px-3 text-xs text-lcd">{t("Cambia interprete")}</button>
-      </div>
-      <button
-        type="button"
-        onClick={startGuided}
-        className={`mt-3 flex w-full items-center justify-between gap-3 rounded-sm border p-3 text-left ${novice ? "border-lcd bg-surface" : "border-line"}`}
-      >
-        <span>
-          <span className="block font-display text-lg tracking-[0.14em] text-fg">{t("PROVA GUIDATA")}</span>
-          <span className="block text-sm text-muted">{t("Un ordigno facile, senza orologio, spiegato un passo alla volta.")}</span>
-        </span>
-        {novice && <span className="shrink-0 rounded-sm bg-lcd px-2 py-0.5 font-display text-xs tracking-[0.1em] text-bg">{t("INIZIA QUI")}</span>}
-      </button>
-      <button
-        type="button"
-        onClick={toggleFilm}
-        className="mt-2 flex w-full items-center justify-between gap-3 rounded-sm border border-line bg-surface p-3 text-left"
-      >
-        <span>
-          <span className="block font-display text-lg tracking-[0.14em] text-fg">{t("IL FILM")}</span>
-          <span className="block text-sm text-muted">{t("Dodici scene in tre atti, ognuna con la sua regola.")}</span>
-        </span>
-        <span className="lcd-readout shrink-0 text-sm">
-          {filmDone} / 12
-        </span>
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          const chain = firstLink(randomSeed());
-          dispatch({ type: "start", seed: chainSeed(chain.id, 0), difficulty: chainDifficulty(0), mode: "ripresa", chain });
-        }}
-        className="mt-2 flex w-full items-center justify-between gap-3 rounded-sm border border-line bg-surface p-3 text-left"
-      >
-        <span>
-          <span className="block font-display text-lg tracking-[0.14em] text-fg">{t("PIANO SEQUENZA")}</span>
-          <span className="block text-sm text-muted">{t("Una scena dopo l'altra, senza stacchi: sempre più difficili, sempre più corte. Il tempo che avanzi ti segue.")}</span>
-        </span>
-        <span className="lcd-readout shrink-0 text-sm">{bestChain ? `record ${bestChain}` : "—"}</span>
-      </button>
-      <button
-        type="button"
-        onClick={() => dispatch({ type: "start", seed: daily, difficulty: "caratterista", mode: "ripresa" })}
-        className="mt-2 h-11 w-full rounded-sm border border-line text-sm text-fg"
-      >{t("Scena del giorno · {0}", daily)}</button>
-      <div className="mt-2 flex gap-2">
-        <button type="button" onClick={() => openPanel("carriera")} className="h-11 flex-1 text-sm text-lcd">{t("Registro e statistiche")}</button>
-        <button type="button" onClick={toggleArchive} className="h-11 flex-1 text-sm text-lcd">{t("Archivio di scena")}</button>
-      </div>
+    <div className="lobby absolute inset-0 grid grid-cols-[25rem_1fr_25rem] items-center gap-6 px-8 py-4 short:px-5 short:py-2">
+      <div className="pointer-events-auto max-h-full overflow-y-auto">
+        <p className="text-xs tracking-[0.28em] text-lcd">{t("PROTOCOLLO DI SCENA")}</p>
+        <h1 className="poster-title font-display">
+          ULTIMO
+          <br />
+          TAGLIO
+        </h1>
+        <p className="mt-3 text-sm leading-snug text-fg/80 short:mt-1.5">{t("Un ordigno da film, diverso a ogni seme. Si orbita, si apre, si misura, si taglia. Nessun colore è una regola.")}</p>
+        <nav className="mt-5 short:mt-2">
+          <Choice
+            title={t("PROVA GUIDATA")}
+            text={t("Un ordigno facile, senza orologio, spiegato un passo alla volta.")}
+            aside={novice ? <span className="rounded-sm bg-lcd px-2 py-0.5 font-display text-xs tracking-[0.1em] text-bg">{t("INIZIA QUI")}</span> : null}
+            lit={novice}
+            onClick={startGuided}
+          />
+          <Choice title={t("IL FILM")} text={t("Dodici scene in tre atti, ognuna con la sua regola.")} aside={<span className="lcd-readout text-sm">{filmDone} / 12</span>} onClick={toggleFilm} />
+          <Choice
+            title={t("PIANO SEQUENZA")}
+            text={t("Una scena dopo l'altra, senza stacchi: sempre più difficili, sempre più corte. Il tempo che avanzi ti segue.")}
+            aside={<span className="lcd-readout text-sm">{bestChain ? `record ${bestChain}` : "—"}</span>}
+            onClick={() => {
+              const chain = firstLink(randomSeed());
+              dispatch({ type: "start", seed: chainSeed(chain.id, 0), difficulty: chainDifficulty(0), mode: "ripresa", chain });
+            }}
+          />
+          <Choice title={t("Scena del giorno · {0}", daily).toUpperCase()} onClick={() => dispatch({ type: "start", seed: daily, difficulty: "caratterista", mode: "ripresa" })} />
+        </nav>
+        <div className="mt-3 flex items-center gap-5 text-sm short:mt-1">
+          <button type="button" onClick={() => openPanel("carriera")} className="link h-9">{t("Registro e statistiche")}</button>
+          <button type="button" onClick={toggleArchive} className="link h-9">{t("Archivio di scena")}</button>
         </div>
-        <div>
+      </div>
+      <p className="pointer-events-none self-end pb-1 text-center text-xs leading-snug text-muted/80">{disclaimer()}</p>
+      <section className="panel pointer-events-auto max-h-full overflow-y-auto p-5 short:p-3">
+        <div className="mb-3 flex items-center justify-between gap-2 border-b border-line pb-3 short:mb-2 short:pb-2">
+          <p className="min-w-0 truncate text-sm text-muted">
+            {t("Interprete:")} <span className="text-fg">{performer}</span>
+          </p>
+          <button type="button" onClick={() => openPanel("camerino")} className="link shrink-0 text-xs">{t("Cambia interprete")}</button>
+        </div>
       {dare ? (
         <p className="mb-2 rounded-sm border border-lcd px-3 py-2 text-sm text-fg">
           <span className="font-display tracking-[0.12em] text-lcd">{t("SFIDA RICEVUTA.")}</span>{" "}{t("La scena del link è già pronta qui sotto: stesso ordigno, stesse regole.")}</p>
@@ -1113,7 +1109,7 @@ function Boot() {
             type="button"
             aria-pressed={difficulty === id}
             onClick={() => setDifficulty(id)}
-            className={`flex h-11 items-center justify-between gap-2 rounded-sm border px-3 ${difficulty === id ? "border-accent bg-surface" : "border-line"}`}
+            className={`flex h-14 short:h-12 flex-col items-center justify-center rounded-sm border px-1 leading-tight ${difficulty === id ? "border-accent bg-surface" : "border-line"}`}
           >
             <span className="font-display tracking-wide text-fg">{DIFFICULTY_COPY[id]!.label}</span>
             <span className="lcd-readout text-sm">{formatClock(TUNING[id].seconds).replace(/^0/, "")}</span>
@@ -1121,21 +1117,21 @@ function Boot() {
         ))}
       </div>
       <p className="mt-1 min-h-10 text-sm text-muted">{DIFFICULTY_COPY[difficulty]!.text}</p>
-      <div className="mt-2 grid grid-cols-[1fr_1fr_1.6fr] items-end gap-1">
+      <div className="mt-2 grid grid-cols-[auto_auto_minmax(0,1fr)] items-end gap-1">
         <button
           type="button"
           aria-pressed={mode === "ripresa"}
           onClick={() => setMode("ripresa")}
-          className={`h-10 rounded-sm border text-sm ${mode === "ripresa" ? "border-accent text-fg" : "border-line text-muted"}`}
+          className={`h-10 rounded-sm border px-3 text-sm ${mode === "ripresa" ? "border-accent text-fg" : "border-line text-muted"}`}
         >{t("Ripresa")}</button>
         <button
           type="button"
           aria-pressed={mode === "prova"}
           onClick={() => setMode("prova")}
           title={t("Prova generale: il tempo non scorre")}
-          className={`h-10 rounded-sm border text-sm ${mode === "prova" ? "border-accent text-fg" : "border-line text-muted"}`}
+          className={`h-10 rounded-sm border px-3 text-sm ${mode === "prova" ? "border-accent text-fg" : "border-line text-muted"}`}
         >{t("Prova")}</button>
-        <label className="flex h-10 items-center gap-1 border border-line bg-bg pl-2 text-xs text-muted">{t("Seme")}<input
+        <label className="flex h-10 min-w-0 items-center gap-1 border border-line bg-bg pl-2 text-xs text-muted">{t("Seme")}<input
             value={seed}
             onChange={(e) => setSeed(e.target.value.toUpperCase())}
             className="h-full min-w-0 flex-1 bg-transparent px-1 font-mono text-sm text-fg outline-none"
@@ -1152,7 +1148,7 @@ function Boot() {
           {Math.abs(bonus)}%
         </p>
       </div>
-      <div className="mt-1 grid grid-cols-3 gap-1">
+      <div className="mt-1 grid grid-cols-2 gap-1">
         {(Object.keys(MODIFIERS) as Modifier[]).map((id) => {
           const on = rules.includes(id);
           return (
@@ -1162,7 +1158,7 @@ function Boot() {
               title={MODIFIERS[id].text}
               aria-pressed={on}
               onClick={() => setRules(toggleMod(rules, id))}
-              className={`flex h-9 items-center justify-between gap-1 rounded-sm border px-2 text-left text-[11px] ${on ? "border-accent bg-surface text-fg" : "border-line text-muted"}`}
+              className={`flex h-8 short:h-7 items-center justify-between gap-1 rounded-sm border px-2 text-left text-xs ${on ? "border-accent bg-surface text-fg" : "border-line text-muted"}`}
             >
               <span className="truncate">{MODIFIERS[id].label}</span>
               <span className={`shrink-0 font-mono text-[10px] ${MODIFIERS[id].bonus < 0 ? "text-accent" : "text-ok"}`}>
@@ -1177,12 +1173,24 @@ function Boot() {
       <button
         type="button"
         onClick={start}
-        className="mt-3 h-12 w-full rounded-sm bg-accent font-display text-lg tracking-[0.18em] text-fg"
+        className="mt-4 short:mt-2 h-14 short:h-11 w-full rounded-sm cta font-display text-xl tracking-[0.18em] text-fg"
       >{t("AZIONE")}</button>
-        </div>
-      </div>
-      <p className="mt-3 text-xs text-faint">{disclaimer()}</p>
-    </section>
+      </section>
+    </div>
+  );
+}
+
+/** A line of the poster's menu. */
+function Choice({ title, text, aside, lit, onClick }: { title: string; text?: string; aside?: ReactNode; lit?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className={`choice ${lit ? "choice-lit" : ""}`}>
+      <span className="min-w-0 flex-1">
+        <span className="block font-display text-lg leading-tight tracking-[0.14em] text-fg">{title}</span>
+        {text && <span className="block text-[13px] leading-snug text-muted">{text}</span>}
+      </span>
+      {aside && <span className="shrink-0">{aside}</span>}
+      <ChevronRight className="choice-arrow size-4 shrink-0" />
+    </button>
   );
 }
 
@@ -1212,8 +1220,8 @@ function EndCard() {
   const scene = sceneById(campaign);
   const next = scene && ok ? nextScene(scene.id) : undefined;
   return (
-    <section className="pointer-events-auto w-full max-w-md rounded-md border border-line bg-bg-raised p-4">
-      <p className="font-display text-3xl tracking-wide text-fg">{ok ? t("DISINNESCATO") : t("FINE RULLO")}</p>
+    <section className={`sheet pointer-events-auto w-full max-w-md p-5 ${ok ? "end-safe" : "end-boom"}`}>
+      <p className={`font-display text-4xl tracking-[0.08em] ${ok ? "text-ok" : "text-accent"}`}>{ok ? t("DISINNESCATO") : t("FINE RULLO")}</p>
       <p className="mt-2 text-sm text-muted">{reason}</p>
       {scene && (
         <blockquote className="mt-3 border-l-2 border-accent pl-3 text-sm text-fg">
@@ -1265,10 +1273,10 @@ function EndCard() {
       <div className="mt-4 flex gap-2">
         {guided ? (
           <>
-            <button type="button" className={`h-11 flex-1 rounded-sm text-sm text-fg ${ok ? "border border-line" : "bg-accent"}`} onClick={startGuided}>{t("Rifai la prova")}</button>
+            <button type="button" className={`h-11 flex-1 rounded-sm text-sm text-fg ${ok ? "border border-line" : "cta"}`} onClick={startGuided}>{t("Rifai la prova")}</button>
             <button
               type="button"
-              className={`h-11 flex-1 rounded-sm text-sm text-fg ${ok ? "bg-accent" : "border border-line"}`}
+              className={`h-11 flex-1 rounded-sm text-sm text-fg ${ok ? "cta" : "border border-line"}`}
               onClick={() => {
                 dispatch({ type: "abort" });
                 toggleFilm();
@@ -1278,7 +1286,7 @@ function EndCard() {
         ) : chain ? (
           <button
             type="button"
-            className="h-11 flex-1 rounded-sm bg-accent text-sm text-fg"
+            className="h-11 flex-1 rounded-sm cta text-sm text-fg"
             onClick={() => {
               const go = link ?? firstLink(randomSeed());
               dispatch({ type: "start", seed: chainSeed(go.id, go.index), difficulty: chainDifficulty(go.index), mode: "ripresa", chain: go });
@@ -1289,7 +1297,7 @@ function EndCard() {
         ) : (
           <button
             type="button"
-            className="h-11 flex-1 rounded-sm bg-accent text-sm text-fg"
+            className="h-11 flex-1 rounded-sm cta text-sm text-fg"
             onClick={() => dispatch({ type: "start", seed, difficulty, mode, mods, campaign: campaign ?? undefined })}
           >
             {scene ? t("Rigira la scena") : t("Stesso seme")}
@@ -1333,8 +1341,8 @@ function Archive() {
   }, [article.id]);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-stretch justify-center bg-bg/90 p-6" role="dialog" aria-modal="true" aria-label={t("Archivio di scena")}>
-      <div className="flex h-full w-full max-w-5xl flex-col overflow-hidden rounded-md border border-line bg-bg-raised md:flex-row">
+    <div className="fixed inset-0 z-40 flex items-stretch justify-center scrim p-6" role="dialog" aria-modal="true" aria-label={t("Archivio di scena")}>
+      <div className="flex h-full w-full max-w-5xl flex-col overflow-hidden sheet md:flex-row">
         <nav className="flex gap-1 overflow-x-auto border-b border-line p-2 md:w-64 md:flex-col md:overflow-y-auto md:border-r md:border-b-0">
           {bomb && (
             <button type="button" onClick={() => setId("questa")} className={`h-11 shrink-0 rounded-sm px-3 text-left text-sm ${id === "questa" ? "bg-surface text-fg" : "text-muted"}`}>{t("Questa sequenza")}</button>
@@ -1455,7 +1463,7 @@ function RailButton({
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className={`grid h-9 w-full place-items-center rounded-sm border text-fg short:h-7 disabled:opacity-40 ${active ? "border-accent bg-accent-dim" : "border-line text-muted"}`}
+      className={`grid h-9 w-full place-items-center rounded-sm border text-fg short:h-7 disabled:opacity-40 ${active ? "lamp-on" : "border-line text-muted"}`}
     >
       {children}
     </button>

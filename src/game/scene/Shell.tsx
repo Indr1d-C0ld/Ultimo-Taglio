@@ -171,13 +171,65 @@ export const SHELLS: Partial<Record<Archetype, ShellFit>> = Object.fromEntries(
   Object.entries(SPECS).map(([id, spec]) => [id, fit(spec)]),
 );
 
+let film: THREE.ShaderMaterial | null = null;
+/** One plate for every shell: additive, no depth, density from the angle of the surface. */
+function radiograph(): THREE.ShaderMaterial {
+  film ??= new THREE.ShaderMaterial({
+    vertexShader: `varying vec3 vN; varying vec3 vV; varying float vY; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); vY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `varying vec3 vN; varying vec3 vV; varying float vY; void main(){ float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2); float line = 0.85 + 0.15 * sin(vY * 420.0); gl_FragColor = vec4(vec3(0.16, 0.62, 0.86) * (0.035 + rim * 0.6) * line, 1.0); }`,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  });
+  return film;
+}
+
+let smears: THREE.CanvasTexture | null = null;
+/** Where hands have been: the pane is clean until the light rakes across it. */
+function smudges(): THREE.CanvasTexture {
+  if (smears) return smears;
+  const c = document.createElement("canvas");
+  c.width = c.height = 512;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "rgb(0,40,0)";
+  g.fillRect(0, 0, 512, 512);
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 70; i++) {
+    const x = rnd() * 512;
+    const y = rnd() * 512;
+    const r = 14 + rnd() * 60;
+    const blot = g.createRadialGradient(x, y, 0, x, y, r);
+    blot.addColorStop(0, `rgba(0,${150 + rnd() * 105},0,${0.12 + rnd() * 0.25})`);
+    blot.addColorStop(1, "rgba(0,255,0,0)");
+    g.fillStyle = blot;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  g.lineCap = "round";
+  for (let i = 0; i < 46; i++) {
+    g.strokeStyle = `rgba(0,255,0,${0.06 + rnd() * 0.12})`;
+    g.lineWidth = 1 + rnd() * 7;
+    const x = rnd() * 512;
+    const y = rnd() * 512;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.quadraticCurveTo(x + (rnd() - 0.5) * 160, y + (rnd() - 0.5) * 60, x + (rnd() - 0.5) * 260, y + (rnd() - 0.5) * 150);
+    g.stroke();
+  }
+  smears = new THREE.CanvasTexture(c);
+  return smears;
+}
+
 export function ShellModel({ fit: shell, open, xray }: { fit: ShellFit; open: boolean; xray: boolean }) {
   const { spec } = shell;
   const { scene } = useGLTF(url(spec.file));
-  const { root, pivot, shellMats } = useMemo(() => {
+  const { root, pivot, shellMats, veiled } = useMemo(() => {
     const root = scene.clone(true);
     const doomed: THREE.Object3D[] = [];
     const shellMats: THREE.Material[] = [];
+    const veiled: THREE.Mesh[] = [];
     root.traverse((node) => {
       if (spec.drop?.test(node.name)) doomed.push(node);
     });
@@ -197,22 +249,30 @@ export function ShellModel({ fit: shell, open, xray }: { fit: ShellFit; open: bo
       if (pane(mesh)) {
         mesh.castShadow = false;
         mesh.material = new THREE.MeshPhysicalMaterial({
-          color: "#9fc4d6",
+          color: "#a9c4cf",
           transparent: true,
-          opacity: 0.12,
-          roughness: 0.04,
+          opacity: 0.07,
+          roughness: 0.06,
+          roughnessMap: smudges(),
           metalness: 0,
-          envMapIntensity: 1.6,
+          clearcoat: 1,
+          clearcoatRoughness: 0.03,
+          envMapIntensity: 1.5,
+          specularIntensity: 1,
           depthWrite: false,
           side: THREE.DoubleSide,
         });
+        mesh.renderOrder = 3;
         shellMats.push(mesh.material);
         return;
       }
       // Own copies: x-ray fades them, and the cache hands the same material to every clone.
       const copy = (m: THREE.Material) => {
         const c = m.clone();
-        if (faded.has(mesh)) shellMats.push(c);
+        if (faded.has(mesh)) {
+          shellMats.push(c);
+          veiled.push(mesh);
+        }
         return c;
       };
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(copy) : copy(mesh.material);
@@ -223,22 +283,18 @@ export function ShellModel({ fit: shell, open, xray }: { fit: ShellFit; open: bo
     root.add(pivot);
     pivot.updateMatrixWorld(true);
     if (lid) pivot.attach(lid);
-    return { root, pivot, shellMats };
+    return { root, pivot, shellMats, veiled: veiled.map((mesh) => ({ mesh, solid: mesh.material as THREE.Material })) };
   }, [scene, spec, shell.hinge]);
 
-  const base = useRef(new Map<THREE.Material, { opacity: number; transparent: boolean; depthWrite: boolean }>());
+  // X-ray: hide and metal give way to a radiograph, bright where the eye grazes a surface.
   useEffect(() => {
-    for (const m of shellMats) {
-      if (!base.current.has(m)) {
-        base.current.set(m, { opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite });
-      }
-      const was = base.current.get(m)!;
-      m.transparent = xray || was.transparent;
-      m.opacity = xray ? Math.min(was.opacity, 0.14) : was.opacity;
-      m.depthWrite = xray ? false : was.depthWrite;
-      m.needsUpdate = true;
+    for (const { mesh, solid } of veiled) {
+      mesh.material = xray ? radiograph() : solid;
+      mesh.castShadow = !xray;
+      mesh.renderOrder = xray ? 4 : 0;
     }
-  }, [shellMats, xray]);
+  }, [veiled, xray]);
+  useEffect(() => () => shellMats.forEach((m) => m.dispose()), [shellMats]);
 
   const anim = useRef(0);
   useFrame((_, delta) => {

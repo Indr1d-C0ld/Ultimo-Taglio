@@ -85,7 +85,7 @@ export function Notebook() {
   const traps = wires.filter((w) => wireClass(bomb, view, w.id) === "trappola").length;
 
   return (
-    <div className="pointer-events-auto absolute bottom-3 left-3 z-10 w-[38rem] max-w-[calc(100%-1.5rem)] rounded-sm border border-line bg-bg-raised/95 shadow-xl">
+    <div className="pointer-events-auto absolute bottom-3 left-3 z-10 w-[38rem] max-w-[calc(100%-1.5rem)] panel shadow-xl">
       <div className="flex items-center justify-between border-b border-line px-3 py-1">
         <p className="font-display text-sm tracking-[0.18em] text-fg">{t("TACCUINO · SCHEMA")}</p>
         <p className="text-[11px] text-muted">{t("{0} fili letti su {1} · {2} trappole viste", wires.length, bomb.wires.length, traps)}</p>

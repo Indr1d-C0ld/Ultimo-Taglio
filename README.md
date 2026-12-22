@@ -75,8 +75,12 @@ sull'isolante.
 - **Due lingue**, italiano e inglese: si cambia dalla testata in qualunque momento, anche a
   scena aperta. Al primo avvio decide la lingua del browser, o `?lang=it` / `?lang=en`
   nell'indirizzo.
-- **Cinema**: ciak d'apertura, letterbox, colonna sonora di tensione generata al volo,
-  profondità di campo e bagliore, esplosione e luce verde di sollievo.
+- **Cinema**: ciak d'apertura con la camera che entra sul banco, letterbox, colonna sonora di
+  tensione generata al volo, esplosione e luce verde di sollievo.
+- **Un set vero intorno all'ordigno**: banco di legno, tappeto di cuoio cucito, teatro di posa
+  sullo sfondo, un Fresnel al tungsteno che taglia la polvere. Occlusione ambientale,
+  profondità di campo, bagliore, correzione colore da pellicola; i raggi X sono una lastra,
+  la vernice UV brilla davvero, l'esplosione è fuoco, scintille, fumo e onda d'urto.
 
 ## Galleria
 
@@ -90,6 +94,9 @@ sull'isolante.
 | La cifra **sotto la base**, visibile solo sollevando la valigetta alla luce UV. | Il **complice alla radio**: fatti sulla scena, mai quale filo. |
 | ![Prova guidata](docs/img/prova-guidata.jpg) | ![Regia](docs/img/regia.jpg) |
 | La **prova guidata**: un passo alla volta, con i morsetti giusti che si accendono. | La **regia**: volumi, qualità dell'immagine e tutti i comandi. |
+
+| ![Raggi](docs/img/raggi.jpg) | ![Esplosione](docs/img/esplosione.jpg) |
+| I **raggi**: il guscio diventa una lastra. | **Fine rullo**: il taglio era quello sbagliato. |
 
 **Sala prova**: prova guidata, film, piano sequenza, scena del giorno e scena libera con le regole a scelta.
 
@@ -149,6 +156,9 @@ continua a muovere la camera.
 | `src/game/audio.ts` | Suoni, colonna di tensione e voce della radio (Web Audio) |
 | `src/game/scene/` | Scena 3D: gusci, moduli, fili, attrezzi in mano, finale |
 | `src/game/scene/bake.ts` | Fusione delle geometrie ferme e indice dei triangoli per il puntatore |
+| `src/game/scene/Stage.tsx`, `surfaces.ts` | Il set: banco, teatro di posa, luce nella polvere; legno, cuoio e cemento calcolati sulla scheda video |
+| `src/game/scene/grade.ts` | Correzione colore, frangia, grana, onda d'urto |
+| `src/game/scene/pyro.tsx`, `accents.tsx` | Fuoco, scintille, fumo; luci di passaggio |
 | `src/game/ui/` | Interfaccia: sala prova, scheda, taccuino, registro, film, regia |
 | `public/models/` | Modelli 3D in formato GLB |
 | `deploy/` | Pubblicazione su un server Apache (script e configurazione) |
@@ -161,8 +171,8 @@ i test la giocano per intero su centinaia di semi.
 
 I modelli arrivano come decine di parti ciascuno: quelle che non si muovono e non si
 accendono vengono fuse al caricamento, e un BVH (`three-mesh-bvh`) tiene leggero il
-puntatore. A 1920×1080, su una GeForce RTX 3060, i fotogrammi al secondo sono più che
-raddoppiati rispetto alla 0.1. I caratteri sono serviti dal sito: a runtime non c'è
+puntatore. Le ombre si ridisegnano a fotogrammi alterni. Legno, cuoio,
+cemento e mattoni non sono immagini scaricate: li calcola uno shader all'avvio. I caratteri sono serviti dal sito: a runtime non c'è
 nessuna risorsa esterna.
 
 ### Le due lingue
@@ -190,6 +200,8 @@ ridistribuirlo alle stesse condizioni, senza alcuna garanzia.
 
 ## Limiti noti
 
+- La qualità **alta** chiede una scheda grafica dedicata. Su una integrata conviene la
+  **bassa**, dalla regia: niente occlusione, sfocatura né polvere.
 - Pensato per il PC: su telefono non è né comodo né previsto.
 - La voce del complice usa la sintesi vocale del browser e parla solo dove è installata
   una voce della lingua scelta; altrove restano il fruscio e il testo.
@@ -199,6 +211,17 @@ ridistribuirlo alle stesse condizioni, senza alcuna garanzia.
   usa l'esportazione dal camerino.
 
 ## Novità
+
+**0.4.0**
+
+- Nuova resa grafica: set ricostruito, luci e materiali fisici, occlusione ambientale, luce
+  nella polvere, correzione colore da pellicola.
+- Fili in PVC con capicorda, morsetti torniti, targa incisa nell'ottone, display a sette
+  segmenti con i segmenti spenti in trasparenza, vetro con le impronte.
+- Raggi X, cifra UV, scintille del taglio ed esplosione rifatti.
+- Nuova interfaccia: sala prova come una locandina sul set vivo, fasi della scena su una
+  striscia di pellicola, orologio a sette segmenti, ciak che batte.
+- La camera non finisce più sotto il banco.
 
 **0.3.0**
 

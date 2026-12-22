@@ -1,21 +1,25 @@
-import { lang, t } from "../i18n";
+import { t } from "../i18n";
 import { Environment, Lightformer, OrbitControls, useProgress } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Bloom, DepthOfField, EffectComposer, ToneMapping, Vignette } from "@react-three/postprocessing";
+import { Bloom, DepthOfField, EffectComposer, N8AO, ToneMapping } from "@react-three/postprocessing";
 import { ToneMappingMode, type DepthOfFieldEffect } from "postprocessing";
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { fx, useGame } from "../store";
 import { Device, inspectPoint, roomDrop } from "./Device";
 import { Finale } from "./Finale";
+import { GradeEffect } from "./grade";
 import { HandSurface, ToolInHand } from "./Hand";
+import { AccentLights, useAccent } from "./accents";
+import { CUT_SPARKS, Fireball, Shrapnel, Smoke, Streaks } from "./pyro";
+import { Backlot, KEY, Stage, useHouseLights } from "./Stage";
 
 /** Density and shadow map size by picture quality. */
 const PICTURE = {
-  alta: { dpr: [1, 2] as [number, number], shadow: 2048, samples: 4 },
-  media: { dpr: [1, 1.25] as [number, number], shadow: 1024, samples: 4 },
-  bassa: { dpr: [0.75, 1] as [number, number], shadow: 512, samples: 0 },
+  alta: { dpr: [1, 2] as [number, number], shadow: 2048, samples: 4, ao: "medium" as const, halfAo: true },
+  media: { dpr: [1, 1.25] as [number, number], shadow: 1024, samples: 4, ao: "performance" as const, halfAo: true },
+  bassa: { dpr: [0.75, 1] as [number, number], shadow: 512, samples: 0, ao: null, halfAo: true },
 };
 
 export function BombCanvas() {
@@ -29,22 +33,24 @@ export function BombCanvas() {
       camera={{ position: [1.85, 1.45, 2.35], fov: 34, near: 0.08, far: 40 }}
       gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping }}
       onCreated={({ gl }) => {
-        gl.setClearColor("#100e0c");
-        gl.toneMappingExposure = 1.12;
+        gl.setClearColor("#050608");
+        gl.toneMappingExposure = 1;
       }}
     >
-      <color attach="background" args={["#100e0c"]} />
-      <fog attach="fog" args={["#100e0c", 7.5, 16]} />
+      <color attach="background" args={["#050608"]} />
+      <fogExp2 attach="fog" args={["#07090d", 0.055]} />
       <Lights />
       <HandSurface>
-        <Room />
+        <Stage />
         <Shake>
           <Suspense fallback={null}>
             <Device />
+            <Prewarm />
             <SetReady />
           </Suspense>
         </Shake>
       </HandSurface>
+      <Backlot />
       <ToolInHand />
       <Finale />
       <Controls />
@@ -59,9 +65,9 @@ export function BombCanvas() {
 }
 
 /**
- * Lens work: lamps and the LCD bleed light, the frame darkens toward the corners, and a
- * close look throws everything but the inspected part out of focus. With the composer
- * running the renderer no longer tone-maps, so the last pass does it.
+ * Lens work: soft shade where things touch, lamps that bleed, a depth of field that melts the
+ * studio behind the bench and, in a close look, everything but the inspected part; then the
+ * colour grade. With the composer running the renderer no longer tone-maps, so a pass does it.
  */
 function Effects() {
   const on = useGame((s) => s.effects);
@@ -70,85 +76,185 @@ function Effects() {
   const exploded = useGame((s) => s.exploded);
   const quality = useGame((s) => s.settings.quality);
   const lens = useRef<DepthOfFieldEffect>(null);
-  const at = useRef(new THREE.Vector3());
-  // The pass stays in place and only its focus changes: with everything in range it blurs nothing.
-  // Adding and removing it on a running composer leaves depth buffers in formats that cannot be
-  // copied into each other, and on a real GPU the picture freezes from then on.
+  const near = useRef({ at: new THREE.Vector3(), range: 3.1 });
+  const grade = useMemo(() => new GradeEffect(quality === "bassa" ? { fringe: 0, grain: 0.03 } : {}), [quality]);
+  useEffect(() => () => grade.dispose(), [grade]);
+  // The passes stay in place and only their settings change. Adding and removing one on a running
+  // composer leaves depth buffers in formats that cannot be copied into each other, and on a
+  // real GPU the picture freezes from then on.
   useEffect(() => {
-    if (!lens.current) return;
     const point = bomb && inspectId ? inspectPoint(bomb, inspectId, exploded) : null;
-    if (point) at.current.copy(point);
-    lens.current.target = at.current;
-    lens.current.cocMaterial.worldFocusRange = point ? 0.55 : 1000;
-  }, [bomb, inspectId, exploded, on, quality]);
+    near.current = { at: point ?? new THREE.Vector3(0, 0, 0), range: point ? 0.8 : 3.1 };
+  }, [bomb, inspectId, exploded]);
+  const mood = useRef({ uv: 0, xray: 0, danger: 0, boom: -1 });
+  const spot = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ clock, camera }, delta) => {
+    const st = useGame.getState();
+    const k = 1 - Math.exp(-7 * Math.min(delta, 0.1));
+    const m = mood.current;
+    const play = st.phase === "play";
+    m.uv += ((st.uv && st.phase !== "boot" ? 1 : 0) - m.uv) * k;
+    m.xray += ((st.xray && play ? 1 : 0) - m.xray) * k;
+    const last = st.twinLeft ?? (st.mode === "ripresa" ? st.secondsLeft : 99);
+    const heat = play && last <= 15 ? (1 - last / 15) * (0.6 + 0.4 * Math.sin(clock.elapsedTime * 7)) : 0;
+    m.danger += (heat - m.danger) * k;
+    grade.set("clock", clock.elapsedTime);
+    grade.set("uvLamp", m.uv);
+    grade.set("xray", m.xray);
+    grade.set("danger", m.danger);
+    if (st.phase === "boom" && m.boom < 0) m.boom = clock.elapsedTime;
+    if (st.phase !== "boom") m.boom = -1;
+    const age = m.boom < 0 ? 0 : (clock.elapsedTime - m.boom) / 0.9;
+    const blast = grade.uniforms.get("blast")!.value as THREE.Vector3;
+    if (age > 0 && age < 1 && st.bomb && st.settings.shake) {
+      spot.copy(inspectPoint(st.bomb, "detonator", st.exploded) ?? spot).project(camera);
+      blast.set(spot.x * 0.5 + 0.5, spot.y * 0.5 + 0.5, age);
+    } else blast.z = 0;
+    if (lens.current) {
+      const target = (lens.current.target ??= near.current.at.clone());
+      target.lerp(near.current.at, k);
+      const coc = lens.current.cocMaterial;
+      coc.worldFocusRange += (near.current.range - coc.worldFocusRange) * k;
+    }
+  });
   if (!on) return null;
+  const q = PICTURE[quality];
   return (
-    <EffectComposer key={quality} multisampling={PICTURE[quality].samples}>
-      {quality === "bassa" ? <></> : <DepthOfField ref={lens} worldFocusRange={1000} bokehScale={3.2} resolutionScale={0.5} />}
-      {/* Threshold well above white: only lamps, the filament and the displays bleed, not lit leather. */}
-      <Bloom mipmapBlur luminanceThreshold={1.7} luminanceSmoothing={0.2} intensity={0.6} radius={0.68} />
-      <Vignette offset={0.22} darkness={0.62} />
+    <EffectComposer key={quality} multisampling={q.samples}>
+      {q.ao ? <N8AO aoRadius={0.32} distanceFalloff={0.7} intensity={2.6} quality={q.ao} halfRes={q.halfAo} color="#0a0605" /> : <></>}
+      {quality === "bassa" ? <></> : <DepthOfField ref={lens} worldFocusRange={3.1} bokehScale={4.2} resolutionScale={0.5} />}
+      {/* Threshold above white: only lamps, the filament, sparks and displays bleed, not lit leather. */}
+      <Bloom mipmapBlur luminanceThreshold={1.7} luminanceSmoothing={0.3} intensity={0.55} radius={0.72} />
       <ToneMapping mode={ToneMappingMode.NEUTRAL} />
+      <primitive object={grade} />
     </EffectComposer>
   );
 }
 
-/** Stage lighting. With the UV lamp on, the set goes dark and violet so the hidden mark can glow. */
+/**
+ * Two sources with a side each, as on a set: a tungsten Fresnel from behind, which draws the
+ * edges and lights the haze, and a large cold softbox over the camera's shoulder, which fills.
+ */
 function Lights() {
   const map = useGame((s) => PICTURE[s.settings.quality].shadow);
-  const uv = useGame((s) => s.uv && s.phase !== "boot");
+  const drop = useGame((s) => (s.bomb ? roomDrop(s.bomb.archetype) : 0));
   const blackout = useGame((s) => s.phase === "play" && s.mods.includes("luci-basse"));
-  const blown = useGame((s) => s.phase === "boom");
-  // After the blast the stage lamps are gone: what is left is the fire.
-  const dim = blown ? 0.22 : uv ? 0.14 : blackout ? 0.05 : 1;
+  const house = useHouseLights();
+  const key = useRef<THREE.SpotLight>(null);
+  const soft = useRef<THREE.SpotLight>(null);
+  const fill = useRef<THREE.DirectionalLight>(null);
+  const sky = useRef<THREE.HemisphereLight>(null);
+  const armed = useRef<THREE.PointLight>(null);
+  const tick = useRef(0);
+  useFrame(({ clock, scene }) => {
+    // Redrawing the whole bench for each lamp costs more than drawing it for the eye. Shadows
+    // move slowly here: the hard one is refreshed every other frame, the soft one every fourth.
+    tick.current += 1;
+    for (const [lamp, every, turn] of [[key.current, 2, 0], [soft.current, 4, 1]] as const) {
+      if (!lamp?.castShadow) continue;
+      lamp.shadow.autoUpdate = false;
+      if (tick.current % every === turn || !lamp.shadow.map) lamp.shadow.needsUpdate = true;
+    }
+    const h = house.current;
+    const st = useGame.getState();
+    if (key.current) key.current.intensity = 44 * h;
+    if (soft.current) soft.current.intensity = 52 * h;
+    if (fill.current) fill.current.intensity = 1.15 * h;
+    if (sky.current) sky.current.intensity = 0.05 + 0.3 * h;
+    // The device breathes a little red of its own, faster as time runs out.
+    const rate = st.phase === "play" && st.mode === "ripresa" ? (st.secondsLeft < 30 ? 6 : 2.2) : 1.2;
+    if (armed.current) armed.current.intensity = st.phase === "safe" ? 0 : (0.28 + 0.16 * Math.sin(clock.elapsedTime * rate)) * (0.25 + 0.75 * h);
+    scene.environmentIntensity = 0.04 + 0.5 * h;
+  });
   return (
     <>
-      <hemisphereLight args={[uv ? "#7a52d6" : "#f0d2b4", "#1a120e", uv ? 0.5 : 0.55]} />
-      <ambientLight intensity={0.18 * dim} />
-      {/* A shadow map keeps the size it was born with: the key rebuilds the lamp when it changes. */}
-      <directionalLight
-        key={`sun-${map}`}
-        position={[4.2, 7.2, 2.6]}
-        intensity={2.6 * dim}
-        castShadow
-        shadow-mapSize-width={map}
-        shadow-mapSize-height={map}
-        shadow-camera-far={18}
-        // The frustum hugs the table: the same map covers a quarter of the area it used to.
-        shadow-camera-left={-2.4}
-        shadow-camera-right={2.4}
-        shadow-camera-top={2.4}
-        shadow-camera-bottom={-2.4}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.02}
-        shadow-radius={4}
-      />
-      <spotLight
-        key={`key-${map}`}
-        position={[-2.4, 3.6, 1.6]}
-        angle={0.62}
-        penumbra={0.65}
-        intensity={24 * dim}
-        color={"#ffd2a8"}
-        castShadow
-        shadow-mapSize-width={map}
-        shadow-mapSize-height={map}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.02}
-        shadow-radius={5}
-      />
-      <pointLight position={[0.15, 0.55, 0.1]} color={"#e23b2b"} intensity={2.2 * dim} distance={4.2} />
-      <pointLight position={[-1.2, 0.8, -1.1]} color={"#ffb020"} intensity={0.6 * dim} distance={5} />
-      {uv && <pointLight position={[0.4, 1.6, 1.2]} color={"#8a5cff"} intensity={9} distance={7} />}
-      {/* Built in code, no download: gives chrome and glass something to reflect. */}
+      <hemisphereLight ref={sky} args={["#a9bdd6", "#2a1a10", 0.35]} />
+      <group position={[0, drop, 0]}>
+        <spotLight
+          key={`key-${map}`}
+          ref={key}
+          position={KEY}
+          angle={0.42}
+          penumbra={0.75}
+          decay={2}
+          color="#ffc489"
+          castShadow
+          shadow-mapSize-width={map}
+          shadow-mapSize-height={map}
+          shadow-camera-near={1.5}
+          shadow-camera-far={9}
+          shadow-bias={-0.0003}
+          shadow-normalBias={0.018}
+          shadow-radius={5}
+        />
+        <spotLight
+          key={`soft-${map}`}
+          ref={soft}
+          position={[2.7, 3.9, 2.2]}
+          angle={0.62}
+          penumbra={1}
+          decay={2}
+          color="#dfe9f7"
+          castShadow={map > 512}
+          shadow-mapSize-width={map}
+          shadow-mapSize-height={map}
+          shadow-camera-near={1.5}
+          shadow-camera-far={9}
+          shadow-bias={-0.0003}
+          shadow-normalBias={0.02}
+          shadow-radius={9}
+        />
+      </group>
+      <directionalLight ref={fill} position={[-1.5, 2.5, 5]} color="#8fb4e6" />
+      <pointLight ref={armed} position={[0.15, 0.5, 0.1]} color="#ff3a22" distance={3.2} />
+      <AccentLights />
+      <Blacklight />
       {blackout && <Torch />}
-      <Environment resolution={256} environmentIntensity={uv ? 0.1 : blackout ? 0.06 : 0.55}>
-        <color attach="background" args={["#0b0a09"]} />
-        <Lightformer form="rect" intensity={3} color="#ffd9b0" position={[-3, 4, 2]} scale={[5, 3, 1]} target={[0, 0, 0]} />
-        <Lightformer form="rect" intensity={1.2} color="#9fb4c8" position={[4, 2, -3]} scale={[4, 4, 1]} target={[0, 0, 0]} />
-        <Lightformer form="ring" intensity={2} color="#ff5a3c" position={[0, 3, -4]} scale={2} target={[0, 0, 0]} />
+      {/* Built in code, no download: long soft panels, because chrome and glass show what is around them. */}
+      <Environment resolution={512} frames={1}>
+        <color attach="background" args={["#05060a"]} />
+        <Lightformer form="rect" intensity={5} color="#ffd2a0" position={[-4, 3.2, -3.4]} scale={[2.4, 2.4, 1]} target={[0, 0, 0]} />
+        <Lightformer form="rect" intensity={3.2} color="#dbe8fb" position={[3.4, 4.6, 2.6]} scale={[4.6, 1.6, 1]} target={[0, 0, 0]} />
+        <Lightformer form="rect" intensity={1.5} color="#8fb8f0" position={[5, 1.4, -3]} scale={[0.5, 4, 1]} target={[0, 0, 0]} />
+        <Lightformer form="rect" intensity={1.1} color="#6fa8d8" position={[-5, 1.2, 3]} scale={[0.6, 4, 1]} target={[0, 0, 0]} />
+        <Lightformer form="rect" intensity={0.5} color="#ffb070" position={[0, 0.6, -6]} scale={[9, 0.5, 1]} target={[0, 0, 0]} />
       </Environment>
     </>
+  );
+}
+
+/** The UV lamp: one tube over the front of the bench, one behind. */
+function Blacklight() {
+  const front = useAccent("#6a3cff", 7);
+  const back = useAccent("#3a5cff", 6);
+  useFrame((_, delta) => {
+    const st = useGame.getState();
+    const on = st.uv && st.phase !== "boot" ? 1 : 0;
+    const k = 1 - Math.exp(-9 * Math.min(delta, 0.1));
+    front.at.set(0.4, 1.6, 1.2);
+    back.at.set(-1.4, 1.1, -1);
+    front.intensity += (11 * on - front.intensity) * k;
+    back.intensity += (4 * on - back.intensity) * k;
+  });
+  return null;
+}
+
+/** Draws the fire once, out of sight, while the set is being dressed: its shaders are then ready when the bench goes up. */
+function Prewarm() {
+  const [done, setDone] = useState(false);
+  const frames = useRef(0);
+  useFrame(() => {
+    frames.current += 1;
+    if (frames.current === 4) setDone(true);
+  });
+  if (done) return null;
+  return (
+    <group position={[0, -1.2, 0]} scale={0.001}>
+      <Fireball />
+      <Streaks spec={CUT_SPARKS} />
+      <Smoke count={2} />
+      <Shrapnel count={2} />
+    </group>
   );
 }
 
@@ -297,7 +403,7 @@ function Controls() {
   const camera = useThree((s) => s.camera);
   const controls = useRef<OrbitControlsImpl>(null);
   /** Where the camera is flying to; null once it has arrived or the player takes over. */
-  const flight = useRef<{ target: THREE.Vector3; eye: THREE.Vector3 } | null>(null);
+  const flight = useRef<{ target: THREE.Vector3; eye: THREE.Vector3; pace?: number } | null>(null);
   const wasInspecting = useRef(false);
 
   // Close look: fly in over the module, keeping the side the player was looking from.
@@ -325,21 +431,32 @@ function Controls() {
     controls.current?.update();
   }, []);
 
-  // In the lobby, on a wide monitor, the panel stands on the left: slide the picture so that
-  // the prop turns in the space beside it instead of behind it. The numbers mirror the panel's.
+  // The lobby is a poster: the prop turns between two columns, sized to the gap they leave.
   const width = useThree((s) => s.size.width);
-  const height = useThree((s) => s.size.height);
   useEffect(() => {
     const cam = camera as THREE.PerspectiveCamera;
-    if (phase !== "boot" || width < 1536) return;
-    const panelEnd = 40 + 1024;
-    cam.zoom = THREE.MathUtils.clamp((width - panelEnd) / 1020, 0.5, 0.9);
-    cam.setViewOffset(width, height, -panelEnd / 2, 0, width, height);
+    if (phase !== "boot") return;
+    cam.zoom = THREE.MathUtils.clamp((width - 780) / 1020, 0.55, 1);
+    cam.updateProjectionMatrix();
     return () => {
       cam.zoom = 1;
-      cam.clearViewOffset();
+      cam.updateProjectionMatrix();
     };
-  }, [phase, width, height, camera]);
+  }, [phase, width, camera]);
+
+  // Action: while the slate is up the camera is still far back, then it comes in to the bench.
+  const take = useGame((s) => s.take);
+  useEffect(() => {
+    const st = useGame.getState();
+    const c = controls.current;
+    if (!c || !take || st.phase !== "play") return;
+    c.target.copy(HOME.target);
+    if (st.settings.shake && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      camera.position.copy(HOME.eye).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.5).multiplyScalar(1.4);
+      flight.current = { target: HOME.target.clone(), eye: HOME.eye.clone(), pace: 1.7 };
+    } else camera.position.copy(HOME.eye);
+    c.update();
+  }, [take, camera]);
 
   // The scene is over: step back and take in the whole bench.
   useEffect(() => {
@@ -353,7 +470,7 @@ function Controls() {
     const c = controls.current;
     const goal = flight.current;
     if (!c || !goal) return;
-    const k = 1 - Math.exp(-7 * Math.min(delta, 0.1));
+    const k = 1 - Math.exp(-(goal.pace ?? 7) * Math.min(delta, 0.1));
     c.target.lerp(goal.target, k);
     camera.position.lerp(goal.eye, k);
     c.update();
@@ -399,98 +516,10 @@ function Controls() {
         flight.current = null;
       }}
       minDistance={inspectId ? 0.3 : 1.15}
-      maxDistance={8.5}
+      maxDistance={5.8}
       // A little below the horizon, to read the walls from low down; never under the table.
-      maxPolarAngle={Math.PI * 0.56}
+      maxPolarAngle={1.59}
       minPolarAngle={0.18}
     />
-  );
-}
-
-function Room() {
-  const drop = useGame((s) => (s.bomb ? roomDrop(s.bomb.archetype) : 0));
-  return (
-    <group position={[0, drop, 0]}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.46, 0]} receiveShadow>
-        <circleGeometry args={[7, 48]} />
-        <meshStandardMaterial color="#161210" roughness={1} />
-      </mesh>
-      <mesh position={[0, -0.36, 0]} receiveShadow castShadow>
-        <boxGeometry args={[4.6, 0.16, 2.8]} />
-        <meshStandardMaterial color="#2a211c" roughness={0.78} metalness={0.08} />
-      </mesh>
-      <mesh position={[0, -0.27, 0]} receiveShadow>
-        <boxGeometry args={[4.15, 0.03, 2.35]} />
-        <meshStandardMaterial color="#3a2c24" roughness={0.55} metalness={0.12} />
-      </mesh>
-      <Lamp />
-      <Slate key={lang()} />
-    </group>
-  );
-}
-
-function Lamp() {
-  return (
-    <group position={[-1.85, 0.2, 0.95]}>
-      <mesh position={[0, 0.55, 0]} castShadow>
-        <cylinderGeometry args={[0.035, 0.05, 1.1, 10]} />
-        <meshStandardMaterial color="#1c1916" metalness={0.6} roughness={0.4} />
-      </mesh>
-      <mesh position={[0.25, 1.12, -0.05]} rotation={[0.2, 0, -0.7]} castShadow>
-        <cylinderGeometry args={[0.02, 0.02, 0.7, 8]} />
-        <meshStandardMaterial color="#2a2622" metalness={0.7} roughness={0.35} />
-      </mesh>
-      <mesh position={[0.48, 1.28, -0.12]} castShadow>
-        <coneGeometry args={[0.16, 0.22, 12, 1, true]} />
-        <meshStandardMaterial color="#14110f" side={THREE.DoubleSide} metalness={0.4} roughness={0.5} />
-      </mesh>
-      <mesh position={[0.48, 1.22, -0.12]}>
-        <sphereGeometry args={[0.05, 12, 12]} />
-        <meshStandardMaterial color="#ffb020" emissive="#ffb020" emissiveIntensity={2.4} toneMapped={false} />
-      </mesh>
-    </group>
-  );
-}
-
-function Slate() {
-  const map = useRef<THREE.CanvasTexture | null>(null);
-  if (!map.current) {
-    const c = document.createElement("canvas");
-    c.width = 512;
-    c.height = 320;
-    const g = c.getContext("2d");
-    if (g) {
-      g.fillStyle = "#1a1814";
-      g.fillRect(0, 0, 512, 320);
-      g.strokeStyle = "#e23b2b";
-      g.lineWidth = 10;
-      g.strokeRect(12, 12, 488, 296);
-      g.fillStyle = "#f4efe6";
-      g.font = "600 64px sans-serif";
-      g.fillText("ULTIMO", 36, 120);
-      g.fillText("TAGLIO", 36, 190);
-      g.fillStyle = "#ffb020";
-      g.font = "28px sans-serif";
-      g.fillText(t("SCENA  ·  COPIONE"), 40, 250);
-    }
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    map.current = tex;
-  }
-  return (
-    <group position={[1.55, -0.05, -0.85]} rotation={[0, -0.5, 0]}>
-      <mesh castShadow>
-        <boxGeometry args={[0.72, 0.46, 0.04]} />
-        <meshStandardMaterial color="#141210" />
-      </mesh>
-      <mesh position={[0, 0, 0.024]}>
-        <planeGeometry args={[0.66, 0.4]} />
-        <meshBasicMaterial map={map.current} toneMapped={false} />
-      </mesh>
-      <mesh position={[0, 0.28, 0.02]} rotation={[0.4, 0, 0]}>
-        <boxGeometry args={[0.74, 0.06, 0.06]} />
-        <meshStandardMaterial color="#cfc6b8" />
-      </mesh>
-    </group>
   );
 }

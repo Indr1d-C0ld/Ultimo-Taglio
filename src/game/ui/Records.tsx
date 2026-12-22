@@ -52,8 +52,8 @@ export function Records() {
   const name = useGame((s) => profileName(activeProfile(s.save)));
   if (!panel) return null;
   return (
-    <div className="fixed inset-0 z-40 flex items-stretch justify-center bg-bg/90 p-6" role="dialog" aria-modal="true" aria-label={t("Registro di scena")}>
-      <div className="flex h-full w-full max-w-6xl flex-col overflow-hidden rounded-md border border-line bg-bg-raised">
+    <div className="fixed inset-0 z-40 flex items-stretch justify-center scrim p-6" role="dialog" aria-modal="true" aria-label={t("Registro di scena")}>
+      <div className="flex h-full w-full max-w-6xl flex-col overflow-hidden sheet">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2">
           <div className="min-w-0">
             <p className="font-display text-lg tracking-[0.18em] text-fg">{t("REGISTRO DI SCENA")}</p>
@@ -268,7 +268,7 @@ function CareerView() {
         ) : (
           <div className="space-y-1">
             {c.causes.map((x) => (
-              <Bar key={x.cause} label={CAUSE_LABEL[x.cause]} value={x.count} max={causeMax} tone="bg-accent" />
+              <Bar key={x.cause} label={CAUSE_LABEL[x.cause]} value={x.count} max={causeMax} tone="cta" />
             ))}
           </div>
         )}
@@ -276,7 +276,7 @@ function CareerView() {
       <Section title={t("Voti della critica")}>
         <div className="space-y-1">
           {(Object.keys(GRADES) as (keyof typeof GRADES)[]).map((id) => (
-            <Bar key={id} label={GRADES[id].label} value={c.grades[id]} max={gradeMax} tone={id === "tagliata" ? "bg-accent" : "bg-ok"} />
+            <Bar key={id} label={GRADES[id].label} value={c.grades[id]} max={gradeMax} tone={id === "tagliata" ? "cta" : "bg-ok"} />
           ))}
         </div>
       </Section>
@@ -504,7 +504,7 @@ function DressingRoom() {
                       remove(p.id);
                       setDoomed(null);
                     }}
-                    className="h-10 rounded-sm bg-accent px-3 text-sm text-fg disabled:opacity-40"
+                    className="h-10 rounded-sm cta px-3 text-sm text-fg disabled:opacity-40"
                   >{t("Conferma: elimina tutto")}</button>
                 ) : (
                   <button type="button" onClick={() => setDoomed(p.id)} className="h-10 rounded-sm border border-line px-3 text-sm text-muted">{t("Elimina")}</button>
@@ -531,7 +531,7 @@ function DressingRoom() {
             placeholder={t("Nome d'arte")}
             className="h-11 min-w-0 flex-1 border border-line bg-bg px-3 text-sm text-fg outline-none"
           />
-          <button type="submit" disabled={busy || !name.trim()} className="h-11 rounded-sm bg-accent px-4 text-sm text-fg disabled:opacity-40">{t("Entra in scena")}</button>
+          <button type="submit" disabled={busy || !name.trim()} className="h-11 rounded-sm cta px-4 text-sm text-fg disabled:opacity-40">{t("Entra in scena")}</button>
         </form>
         <p className="mt-1 text-xs text-faint">{t("Se il nome esiste già, rientri in quel profilo.")}</p>
       </Section>

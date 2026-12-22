@@ -60,6 +60,10 @@ New here? Start with the **guided rehearsal**: an easy device, no clock, nine st
   browser; they can be exported as text.
 - **Control room**: separate volumes, three picture qualities, shakes you can turn off. When
   the game is paused the bench is covered: no studying while the clock is stopped.
+- **A real set around the device**: wooden bench, stitched leather mat, a sound stage out of
+  focus behind, a tungsten Fresnel cutting through the dust. Ambient occlusion, depth of
+  field, bloom and a film colour grade; X-ray is a radiograph, UV paint really glows, and the
+  explosion is fire, sparks, smoke and a shock wave.
 - **Two languages**, English and Italian, switched at any time from the header.
 
 ## Gallery
@@ -72,6 +76,8 @@ New here? Start with the **guided rehearsal**: an easy device, no clock, nine st
 | The **notebook**: the diagram draws itself as you measure. | The **control room**: volumes, picture, every command. |
 | ![Cylinder](docs/img/cilindro.jpg) | ![Console](docs/img/console.jpg) |
 | The **cylinder** in its cradle. | The **console** with its glass hood. |
+| ![X-ray](docs/img/raggi.jpg) | ![Explosion](docs/img/esplosione.jpg) |
+| **X-ray**: the shell turns into a radiograph. | **End of reel**: that was the wrong wire. |
 
 ## Running it
 
@@ -119,6 +125,8 @@ scene: the tests play it from start to finish over hundreds of seeds.
 | `src/game/guide.ts`, `campaign.ts`, `sequence.ts` | Guided rehearsal, film, long take |
 | `src/game/i18n.ts`, `en.ts` | The two languages |
 | `src/game/scene/` | 3D scene: shells, modules, wires, tools, finale |
+| `src/game/scene/Stage.tsx`, `surfaces.ts` | The set; wood, leather and concrete computed on the graphics card |
+| `src/game/scene/grade.ts`, `pyro.tsx`, `accents.tsx` | Colour grade and shock wave; fire, sparks, smoke; passing lights |
 | `src/game/ui/` | Interface |
 | `public/models/` | 3D models (GLB) |
 
@@ -143,9 +151,19 @@ change it and share it under the same terms, with no warranty of any kind.
 ## Known limits
 
 - Not meant for phones.
+- **High** quality asks for a dedicated graphics card. On an integrated one choose **Low** in
+  the control room: no occlusion, no blur, no dust.
 - The accomplice's voice is the browser's own speech synthesis and speaks only where a voice
   for the chosen language is installed; elsewhere you get the static and the text.
 - Statistics and profiles live in the browser's `localStorage`: export them from the
   dressing room to take them elsewhere.
 - Changing language in the middle of a scene translates everything on screen except what the
   log and your notes had already written down.
+
+## What's new
+
+**0.4.0** — new graphics from top to bottom: rebuilt set, physical lights and materials,
+ambient occlusion, light in the dust, film colour grade; X-ray, UV, sparks and explosion
+redone; a new interface, with the lobby as a poster over the living set.
+
+**0.3.0** — the game in two languages.

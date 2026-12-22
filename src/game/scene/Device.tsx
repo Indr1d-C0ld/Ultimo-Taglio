@@ -1,4 +1,4 @@
-import { Billboard } from "@react-three/drei";
+import { Billboard, RoundedBox } from "@react-three/drei";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -20,6 +20,8 @@ import {
 } from "./Modules";
 import { touch } from "./Hand";
 import { paint } from "./paint";
+import { useAccent } from "./accents";
+import { CUT_SPARKS, Streaks } from "./pyro";
 import { SHELLS, ShellModel, type ShellFit } from "./Shell";
 
 export function pointOf(bomb: Bomb, id: string, exploded: boolean): THREE.Vector3 | null {
@@ -262,6 +264,23 @@ function Mat({
   );
 }
 
+/** Binding post: a bakelite collar and a knurled brass-plated knob, turned from one profile each. */
+const lathe = (points: [number, number][]) => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), 28);
+const COLLAR = lathe([[0, -0.04], [0.041, -0.04], [0.043, -0.034], [0.043, -0.022], [0.037, -0.014], [0.03, -0.012], [0, -0.012]]);
+const KNOB = (() => {
+  const g = lathe([[0, -0.014], [0.025, -0.014], [0.027, -0.008], [0.027, 0.002], [0.031, 0.006], [0.032, 0.012], [0.032, 0.03], [0.031, 0.034], [0.022, 0.038], [0.013, 0.039], [0.0, 0.039]]);
+  // Knurling: every other facet of the grip pulled in.
+  const p = g.getAttribute("position") as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    if (p.getY(i) < 0.008 || p.getY(i) > 0.033) continue;
+    const k = Math.round((Math.atan2(p.getZ(i), p.getX(i)) / (Math.PI * 2)) * 28) % 2 ? 0.93 : 1;
+    p.setX(i, p.getX(i) * k);
+    p.setZ(i, p.getZ(i) * k);
+  }
+  g.computeVertexNormals();
+  return g;
+})();
+
 function Post({ id, position, rotation, owner }: { id: string; position: Vec3; rotation?: Vec3; owner?: string }) {
   const dispatch = useGame((s) => s.dispatch);
   const pending = useGame((s) => s.probeA === id || s.pendingJumper === id);
@@ -288,14 +307,17 @@ function Post({ id, position, rotation, owner }: { id: string; position: Vec3; r
         }}
         {...hoverHandlers(`t:${id}`)}
       >
-        <cylinderGeometry args={[0.03, 0.034, 0.075, 14]} />
+        <primitive object={KNOB} attach="geometry" />
         <meshStandardMaterial
           color={lit ? tone : "#e6e0d4"}
           emissive={lit ? tone : "#000000"}
           emissiveIntensity={pending ? 0.7 : lit ? 0.45 : 0}
-          metalness={0.9}
-          roughness={0.22}
+          metalness={0.95}
+          roughness={0.26}
         />
+      </mesh>
+      <mesh rotation={rotation} geometry={COLLAR} raycast={() => undefined}>
+        <meshPhysicalMaterial color="#17120f" roughness={0.38} clearcoat={0.6} clearcoatRoughness={0.3} />
       </mesh>
       {(lit || named) && <Tag text={terminalLabel(id)} />}
     </group>
@@ -332,39 +354,81 @@ function Tag({ text }: { text: string }) {
   );
 }
 
+/** Brass plate with its lines cut into the metal: dark in the groove, bright on the lip. */
 function PlateMesh({ selected }: { selected: boolean }) {
   const lines = useGame((s) => s.bomb?.plateLines ?? []);
-  const map = useMemo(
-    () =>
-      paint(`plate-${lines.join("|")}`, 512, 256, (ctx) => {
-        ctx.fillStyle = "#8a7048";
-        ctx.fillRect(0, 0, 512, 256);
-        ctx.fillStyle = "#1a140e";
-        ctx.font = "600 36px sans-serif";
-        lines.forEach((line, i) => ctx.fillText(line, 24, 56 + i * 48));
+  const { face, relief, polish } = useMemo(() => {
+    const id = lines.join("|");
+    const text = (ctx: CanvasRenderingContext2D, dx = 0, dy = 0) => {
+      ctx.font = '600 66px "Oswald Variable", sans-serif';
+      lines.forEach((line, i) => ctx.fillText(line, 70 + dx, 92 + i * 84 + dy));
+    };
+    const frame = (ctx: CanvasRenderingContext2D) => ctx.strokeRect(26, 22, 1024 - 52, 384 - 44);
+    const grain = (ctx: CanvasRenderingContext2D, light: string, dark: string) => {
+      for (let i = 0; i < 1500; i++) {
+        ctx.fillStyle = i % 2 ? light : dark;
+        ctx.fillRect(((i * 7919) % 1024) - 60, (i * 104729) % 384, 60 + ((i * 31) % 200), 1);
+      }
+    };
+    return {
+      face: paint(`plate-${id}`, 1024, 384, (ctx) => {
+        ctx.fillStyle = "#b08a4c";
+        ctx.fillRect(0, 0, 1024, 384);
+        grain(ctx, "rgba(255,226,160,0.10)", "rgba(60,36,8,0.10)");
+        ctx.strokeStyle = "#3a2a12";
+        ctx.lineWidth = 4;
+        frame(ctx);
+        ctx.fillStyle = "rgba(255,232,180,0.55)";
+        text(ctx, 1.5, 2);
+        ctx.fillStyle = "#0b0602";
+        text(ctx);
       }),
-    [lines],
-  );
+      relief: paint(`plate-relief-${id}`, 1024, 384, (ctx) => {
+        ctx.fillStyle = "#b0b0b0";
+        ctx.fillRect(0, 0, 1024, 384);
+        grain(ctx, "rgba(255,255,255,0.05)", "rgba(0,0,0,0.05)");
+        ctx.strokeStyle = "#202020";
+        ctx.lineWidth = 4;
+        frame(ctx);
+        ctx.fillStyle = "#101010";
+        text(ctx);
+      }),
+      polish: paint(`plate-polish-${id}`, 1024, 384, (ctx) => {
+        // Green is roughness, blue is metal: the filled letters are neither polished nor brass.
+        ctx.fillStyle = "rgb(0,96,235)";
+        ctx.fillRect(0, 0, 1024, 384);
+        grain(ctx, "rgba(0,160,235,0.25)", "rgba(0,60,235,0.25)");
+        ctx.fillStyle = "rgb(0,220,20)";
+        text(ctx);
+      }),
+    };
+  }, [lines]);
+  polish.colorSpace = relief.colorSpace = THREE.NoColorSpace;
   return (
-    <group>
-      <mesh
-        castShadow
-        position={[0, 0.04, 0]}
-        onClick={(e) => {
-          e.stopPropagation();
-          useGame.getState().dispatch({ type: "pointer-part", id: "plate" });
-        }}
-      >
-        <boxGeometry args={[0.9, 0.04, 0.28]} />
-        <Mat color="#8a7048" selected={selected} metal={0.55} rough={0.4} />
+    <group
+      onClick={(e) => {
+        e.stopPropagation();
+        useGame.getState().dispatch({ type: "pointer-part", id: "plate" });
+      }}
+    >
+      <RoundedBox args={[0.9, 0.034, 0.31]} radius={0.009} smoothness={3} position={[0, 0.043, 0]} castShadow receiveShadow>
+        <Mat color="#8d6a34" selected={selected} metal={0.9} rough={0.38} />
+      </RoundedBox>
+      <mesh position={[0, 0.0606, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[0.875, 0.29]} />
+        <meshStandardMaterial map={face} bumpMap={relief} bumpScale={2.2} roughnessMap={polish} metalnessMap={polish} roughness={1} metalness={0.75} emissive="#ffca7a" emissiveMap={face} emissiveIntensity={0.2} />
       </mesh>
-      <mesh position={[0, 0.065, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[0.84, 0.24]} />
-        <meshBasicMaterial map={map} toneMapped={false} />
-      </mesh>
+      {[-1, 1].flatMap((x) =>
+        [-1, 1].map((z) => (
+          <mesh key={`${x}${z}`} position={[x * 0.418, 0.062, z * 0.125]} geometry={SCREW}>
+            <meshStandardMaterial color="#d8c08a" metalness={0.95} roughness={0.25} />
+          </mesh>
+        )),
+      )}
     </group>
   );
 }
+const SCREW = new THREE.SphereGeometry(0.0085, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
 
 /** Where the UV digit is painted: right wall, left wall, back wall, deck by the catches. */
 function uvPlaces(shell: ShellFit | undefined): { position: Vec3; rotation: Vec3 }[] {
@@ -418,10 +482,12 @@ function UvMark() {
   return (
     <mesh position={place.position} rotation={place.rotation}>
       <planeGeometry args={[0.26, 0.13]} />
-      <meshBasicMaterial map={map} transparent toneMapped={false} />
+      {/* Brighter than white, so that the ink really fluoresces: it bleeds light like the lamps do. */}
+      <meshBasicMaterial map={map} color={INK} transparent toneMapped={false} depthWrite={false} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
     </mesh>
   );
 }
+const INK = new THREE.Color(3.4, 3, 5);
 
 /** The first probe, or the first crocodile clip, stays on its post while the hand goes for the second. */
 function Planted() {
@@ -446,38 +512,19 @@ function Planted() {
   );
 }
 
-/** A short burst of sparks where the cutters closed. Plays once, when the cut wire first appears. */
+/** The cutters close: a crack of light and a spray of sparks. Plays once, when the cut wire first appears. */
 function Sparks({ at }: { at: THREE.Vector3 }) {
   const group = useRef<THREE.Group>(null);
   const born = useRef<number | null>(null);
-  const bits = useMemo(
-    () =>
-      Array.from({ length: 14 }, () => ({
-        v: new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.9 + 0.25, Math.random() - 0.5).multiplyScalar(0.9),
-      })),
-    [],
-  );
+  const flash = useAccent("#ffd9a0", 1.6);
   useFrame(({ clock }) => {
-    const g = group.current;
-    if (!g) return;
     born.current ??= clock.elapsedTime;
-    const t = clock.elapsedTime - born.current;
-    g.visible = t < 0.55;
-    if (!g.visible) return;
-    g.children.forEach((child, i) => {
-      const v = bits[i]!.v;
-      child.position.set(v.x * t, v.y * t - 2.2 * t * t, v.z * t);
-      child.scale.setScalar(Math.max(0.05, 1 - t / 0.55));
-    });
+    flash.intensity = 3.2 * Math.exp(-(clock.elapsedTime - born.current) * 13);
+    group.current?.getWorldPosition(flash.at);
   });
   return (
     <group ref={group} position={at}>
-      {bits.map((_, i) => (
-        <mesh key={i}>
-          <sphereGeometry args={[0.006, 6, 6]} />
-          <meshBasicMaterial color={[6, 3.6, 1.2]} toneMapped={false} />
-        </mesh>
-      ))}
+      <Streaks spec={CUT_SPARKS} />
     </group>
   );
 }
@@ -532,7 +579,8 @@ function HarnessWires() {
         index,
         cut,
         path,
-        visible: new THREE.TubeGeometry(curve, cut ? 16 : 48, 0.013, 8, false),
+        curve,
+        visible: new THREE.TubeGeometry(curve, cut ? 32 : 110, 0.0135, 14, false),
         hit: new THREE.TubeGeometry(curve, cut ? 8 : 20, 0.045, 5, false),
       }));
     });
@@ -559,15 +607,22 @@ function HarnessWires() {
         const lit = hovered === id || selected === id;
         return (
           <group key={`${id}-${item.index}`}>
-            <mesh geometry={item.visible} castShadow>
-              <meshStandardMaterial
+            <mesh geometry={item.visible} castShadow receiveShadow>
+              {/* PVC sleeve: soft body, a skin that catches the lamps. */}
+              <meshPhysicalMaterial
                 color={colorHex(item.wire.color)}
-                roughness={0.42}
-                metalness={0.18}
-                emissive={lit ? colorHex(item.wire.color) : tape ? "#e2b43a" : "#000000"}
-                emissiveIntensity={lit ? 0.9 : tape ? 0.55 : 0}
+                roughness={0.5}
+                metalness={0}
+                clearcoat={0.75}
+                clearcoatRoughness={0.28}
+                sheen={0.35}
+                sheenRoughness={0.6}
+                sheenColor={colorHex(item.wire.color)}
+                emissive={lit ? colorHex(item.wire.color) : tape ? "#e2b43a" : colorHex(item.wire.color)}
+                emissiveIntensity={lit ? 0.85 : tape ? 0.4 : 0.035}
               />
             </mesh>
+            <Ferrules curve={item.curve} cut={item.cut} />
             <mesh
               geometry={item.hit}
               onClick={(e) => {
@@ -600,14 +655,59 @@ function HarnessWires() {
         );
       })}
       {guarded && (
-        <mesh position={guarded.path.getPoint(0.5)}>
-          <boxGeometry args={[0.12, 0.05, 0.16]} />
-          <meshStandardMaterial color="#9aa0a6" metalness={0.8} roughness={0.25} />
-        </mesh>
+        <Shutter at={guarded.path.getPoint(0.5)} along={guarded.path.getTangent(0.5)} />
       )}
       {jumpers.map((j) => (
         <Jumper key={`${j.a}-${j.b}`} bomb={bomb} a={j.a} b={j.b} exploded={exploded} />
       ))}
+    </group>
+  );
+}
+
+/** Crimped ends: a metal ferrule where a wire meets its post, bare copper where it was cut. */
+function Ferrules({ curve, cut }: { curve: THREE.CatmullRomCurve3; cut: boolean }) {
+  const ends = useMemo(() => {
+    const up = new THREE.Vector3(0, 1, 0);
+    const place = (u: number, flip: boolean) => {
+      const dir = curve.getTangent(u);
+      if (flip) dir.negate();
+      return { at: curve.getPoint(u), q: new THREE.Quaternion().setFromUnitVectors(up, dir) };
+    };
+    return { near: place(0.02, false), far: place(cut ? 1 : 0.98, !cut) };
+  }, [curve, cut]);
+  return (
+    <>
+      <mesh position={ends.near.at} quaternion={ends.near.q} geometry={CRIMP} raycast={() => undefined}>
+        <meshStandardMaterial color="#cfd2d6" metalness={0.95} roughness={0.28} />
+      </mesh>
+      <mesh position={ends.far.at} quaternion={ends.far.q} geometry={cut ? COPPER : CRIMP} raycast={() => undefined}>
+        <meshStandardMaterial color={cut ? "#e08a4a" : "#cfd2d6"} metalness={0.95} roughness={0.28} />
+      </mesh>
+    </>
+  );
+}
+const CRIMP = lathe([[0.0145, -0.026], [0.017, -0.026], [0.017, -0.012], [0.0155, -0.009], [0.0155, -0.004], [0.017, -0.001], [0.017, 0.02], [0.0145, 0.022]]);
+const COPPER = new THREE.CylinderGeometry(0.0062, 0.0075, 0.034, 8).translate(0, 0.012, 0);
+
+/** The code shutter clamped on the inhibitor line: gone once the keypad accepts. */
+function Shutter({ at, along }: { at: THREE.Vector3; along: THREE.Vector3 }) {
+  const lamp = useRef<THREE.MeshBasicMaterial>(null);
+  useFrame(({ clock }) => lamp.current?.color.setRGB(Math.sin(clock.elapsedTime * 3.2) > 0 ? 5 : 0.4, 0.12, 0.08));
+  return (
+    <group position={at} rotation={[0, Math.atan2(along.x, along.z), 0]}>
+      <RoundedBox args={[0.1, 0.062, 0.17]} radius={0.01} smoothness={3} castShadow receiveShadow>
+        <meshPhysicalMaterial color="#70767d" metalness={0.85} roughness={0.34} clearcoat={0.4} />
+      </RoundedBox>
+      {[-0.045, -0.015, 0.015, 0.045].map((z) => (
+        <mesh key={z} position={[0, 0.0315, z]}>
+          <boxGeometry args={[0.078, 0.004, 0.012]} />
+          <meshStandardMaterial color="#1c1e21" metalness={0.6} roughness={0.5} />
+        </mesh>
+      ))}
+      <mesh position={[0.034, 0.034, 0.072]}>
+        <sphereGeometry args={[0.006, 12, 12]} />
+        <meshBasicMaterial ref={lamp} toneMapped={false} />
+      </mesh>
     </group>
   );
 }
@@ -634,13 +734,13 @@ function Jumper({ bomb, a, b, exploded }: { bomb: Bomb; a: string; b: string; ex
     if (!pa || !pb) return null;
     const mid = pa.clone().lerp(pb, 0.5);
     mid.y += 0.1;
-    return new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(pa, mid, pb), 12, 0.01, 5, false);
+    return new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(pa, mid, pb), 48, 0.0105, 12, false);
   }, [bomb, a, b, exploded]);
   useEffect(() => () => geo?.dispose(), [geo]);
   if (!geo) return null;
   return (
     <mesh geometry={geo}>
-      <meshStandardMaterial color="#d6e38a" />
+      <meshPhysicalMaterial color="#b9d02e" roughness={0.45} clearcoat={0.8} clearcoatRoughness={0.25} />
     </mesh>
   );
 }

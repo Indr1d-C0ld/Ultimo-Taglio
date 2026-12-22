@@ -34,8 +34,8 @@ export function Film() {
   const ciak = progress.reduce((sum, p) => sum + p.ciak, 0);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-stretch justify-center bg-bg/90 p-6" role="dialog" aria-modal="true" aria-label={t("Il film")}>
-      <div className="flex h-full w-full max-w-6xl flex-col overflow-hidden rounded-md border border-line bg-bg-raised">
+    <div className="fixed inset-0 z-40 flex items-stretch justify-center scrim p-6" role="dialog" aria-modal="true" aria-label={t("Il film")}>
+      <div className="flex h-full w-full max-w-6xl flex-col overflow-hidden sheet">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2">
           <div className="min-w-0">
             <p className="font-display text-lg tracking-[0.18em] text-fg">{t("IL FILM")}</p>
@@ -95,7 +95,7 @@ export function Film() {
                   toggleFilm();
                   dispatch({ type: "start", seed: current.scene.seed, difficulty: current.scene.difficulty, mode: "ripresa", mods: current.scene.mods, campaign: current.scene.id });
                 }}
-                className="mt-5 h-12 w-full max-w-sm rounded-sm bg-accent font-display text-lg tracking-[0.18em] text-fg"
+                className="mt-5 h-12 w-full max-w-sm rounded-sm cta font-display text-lg tracking-[0.18em] text-fg"
               >
                 {current.done ? t("RIGIRA LA SCENA") : t("AZIONE")}
               </button>

@@ -70,8 +70,8 @@ export function Regia() {
   const toggleEffects = useGame((s) => s.toggleEffects);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-bg/85 p-6" role="dialog" aria-modal="true" aria-label={t("Regia: suono, immagine e comandi")}>
-      <div className="flex max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-md border border-line bg-bg-raised">
+    <div className="fixed inset-0 z-50 flex items-center justify-center scrim p-6" role="dialog" aria-modal="true" aria-label={t("Regia: suono, immagine e comandi")}>
+      <div className="flex max-h-full w-full max-w-4xl flex-col overflow-hidden sheet">
         <div className="flex items-center justify-between border-b border-line px-4 py-2">
           <p className="font-display text-lg tracking-[0.18em] text-fg">{t("REGIA")}</p>
           <button type="button" className="grid size-10 place-items-center text-muted" onClick={toggle} aria-label={t("Chiudi la regia")}>
