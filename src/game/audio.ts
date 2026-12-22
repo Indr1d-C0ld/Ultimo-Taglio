@@ -1,33 +1,21 @@
 import { lang, locale } from "./i18n";
-import type { Settings } from "./settings";
+import { clapper, cut, explosion, fade, key, lid, makeDesk, hush, ping, prepare, relief, studioAir, type Air, type Bus, type Desk, type House, type Levels } from "./synth";
 
 let ctx: AudioContext | null = null;
 let muted = false;
 
-/** Two buses into one master, so effects and score have a fader each. The radio voice is the browser's own and takes its level when it speaks. */
-type Bus = "sfx" | "score";
-let desk: { master: GainNode; sfx: GainNode; score: GainNode } | null = null;
-let levels = { master: 0.8, sfx: 1, score: 0.8, voice: 0.9 };
+/** Built with the first sound. The radio voice is the browser's own and takes its level when it speaks. */
+let desk: Desk | null = null;
+let levels: Levels = { master: 0.8, sfx: 1, score: 0.8, voice: 0.9, ambience: 0.8 };
 
-function bus(name: Bus): AudioNode {
-  if (!desk) {
-    const audio = ctx!;
-    const gain = (value: number, to: AudioNode) => {
-      const g = audio.createGain();
-      g.gain.value = value;
-      g.connect(to);
-      return g;
-    };
-    const master = gain(levels.master, audio.destination);
-    desk = { master, sfx: gain(levels.sfx, master), score: gain(levels.score, master) };
-  }
+function bus(name: "sfx" | "score" | "ambience"): Bus {
+  desk ??= makeDesk(ctx!, ctx!.destination, { ...levels, master: muted ? 0 : levels.master });
   return desk[name];
 }
 
-export function setLevels(s: Pick<Settings, "master" | "sfx" | "score" | "voice">) {
-  levels = { master: s.master, sfx: s.sfx, score: s.score, voice: s.voice };
-  if (!desk || !ctx) return;
-  for (const name of ["master", "sfx", "score"] as const) desk[name].gain.setTargetAtTime(levels[name], ctx.currentTime, 0.03);
+export function setLevels(s: Levels) {
+  levels = { master: s.master, sfx: s.sfx, score: s.score, voice: s.voice, ambience: s.ambience };
+  if (desk && ctx) fade(desk, levels, muted, ctx.currentTime);
 }
 
 /** Holds everything that sounds while the scene is paused. */
@@ -41,7 +29,7 @@ export function holdAudio(held: boolean) {
 export function setMuted(next: boolean) {
   muted = next;
   if (next) hushVoice();
-  if (score && ctx) score.out.gain.setTargetAtTime(next ? 0 : 1, ctx.currentTime, 0.05);
+  if (desk && ctx) fade(desk, levels, muted, ctx.currentTime);
 }
 
 export function unlockAudio() {
@@ -52,107 +40,53 @@ export function unlockAudio() {
   if (ctx.state === "suspended") void ctx.resume();
 }
 
-function tone(freq: number, dur: number, type: OscillatorType, gain: number, slide = 0) {
-  if (muted || !ctx) return;
-  const t = ctx.currentTime;
-  const osc = ctx.createOscillator();
-  const g = ctx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, t);
-  if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t + dur);
-  g.gain.setValueAtTime(gain, t);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  osc.connect(g);
-  g.connect(bus("sfx"));
-  osc.start(t);
-  osc.stop(t + dur + 0.02);
-}
-
-export function beep(freq = 880) {
-  unlockAudio();
-  tone(freq, 0.045, "square", 0.04);
-}
-
-export function click() {
-  unlockAudio();
-  tone(220, 0.03, "triangle", 0.05);
-}
-
-export function win() {
-  unlockAudio();
-  tone(523, 0.12, "triangle", 0.06);
-  setTimeout(() => tone(659, 0.12, "triangle", 0.06), 120);
-  setTimeout(() => tone(784, 0.22, "triangle", 0.07), 240);
-}
-
-export function boom() {
+/** Plays a recipe now, or `late` seconds from now. */
+function play(recipe: (bus: Bus, at: number) => void, late = 0) {
   unlockAudio();
   if (!ctx || muted) return;
-  const t = ctx.currentTime;
-  const len = Math.floor(ctx.sampleRate * 0.6);
-  const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < len; i++) {
-    const e = 1 - i / len;
-    data[i] = (Math.random() * 2 - 1) * e * e;
-  }
-  const src = ctx.createBufferSource();
-  src.buffer = buffer;
-  const filter = ctx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.setValueAtTime(420, t);
-  filter.frequency.exponentialRampToValueAtTime(60, t + 0.55);
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(0.7, t);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
-  src.connect(filter);
-  filter.connect(g);
-  g.connect(bus("sfx"));
-  src.start(t);
-  tone(90, 0.4, "sine", 0.2, -50);
+  recipe(bus("sfx"), ctx.currentTime + late);
 }
 
-/** Cutters closing on a wire: a bright bite, then the duller knock of the jaws meeting. */
-export function snip() {
-  unlockAudio();
-  tone(2600, 0.016, "square", 0.05);
-  setTimeout(() => tone(700, 0.035, "triangle", 0.07, -300), 22);
-}
-
+export const beep = (freq = 880) => play((b, t) => ping(b, t, 0.05, { type: "square", from: freq, gain: 0.04, wet: 0.1 }));
+export const click = () => play(key);
+export const win = () => play(relief);
+export const boom = () => play(explosion);
+export const snip = () => play(cut);
+export const unlatch = () => play(lid);
+/** The arm of the slate comes down this long after the scene is called: see `.slate-arm` in the style sheet. */
+export const clap = () => play(clapper, 0.92);
 /** The meter settling on a reading. */
-export function blip() {
-  unlockAudio();
-  tone(1320, 0.03, "sine", 0.05);
-}
-
+export const blip = () => play((b, t) => ping(b, t, 0.04, { from: 1320, gain: 0.05, wet: 0.1 }));
 /** A crocodile clip biting a post. */
-export function clamp() {
+export const clamp = () =>
+  play((b, t) => {
+    ping(b, t, 0.03, { type: "triangle", from: 420, gain: 0.09, wet: 0.1 });
+    ping(b, t + 0.012, 0.05, { from: 2900, gain: 0.025, wet: 0.15 });
+  });
+
+/** The studio around the bench. It starts with the player's first gesture, which is when a browser lets a page sound. */
+let air: Air | null = null;
+let house: House = { lights: 1, uv: false, xray: false, blast: false, listening: false };
+let stirring: ReturnType<typeof setTimeout> | undefined;
+
+export function openStudio() {
   unlockAudio();
-  tone(420, 0.025, "triangle", 0.07);
+  if (!ctx || air) return;
+  prepare(ctx);
+  air = studioAir(bus("ambience"), house);
+  const next = (seconds: number) => {
+    stirring = setTimeout(() => {
+      // Nothing piles up behind a pause or a hidden tab.
+      next(ctx?.state === "running" && !muted ? air!.stir() : 8);
+    }, seconds * 1000);
+  };
+  clearTimeout(stirring);
+  next(5);
 }
 
-/** The clapperboard: two dry cracks a breath apart. */
-export function clap() {
-  unlockAudio();
-  if (!ctx || muted) return;
-  for (const at of [0, 0.03]) {
-    const t = ctx.currentTime + at;
-    const len = Math.floor(ctx.sampleRate * 0.05);
-    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3;
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    const band = ctx.createBiquadFilter();
-    band.type = "bandpass";
-    band.frequency.value = 1900;
-    const g = ctx.createGain();
-    g.gain.value = 0.5;
-    src.connect(band);
-    band.connect(g);
-    g.connect(bus("sfx"));
-    src.start(t);
-  }
+export function setHouse(next: House) {
+  house = next;
+  air?.set(next);
 }
 
 /**
@@ -178,8 +112,12 @@ export function startScore() {
   if (!ctx) return;
   const audio = ctx;
   const out = audio.createGain();
-  out.gain.value = muted ? 0 : 1;
-  out.connect(bus("score"));
+  out.connect(bus("score").dry);
+  // A little of it hangs in the room.
+  const send = audio.createGain();
+  send.gain.value = 0.3;
+  out.connect(send);
+  send.connect(bus("score").wet);
 
   const filter = audio.createBiquadFilter();
   filter.type = "lowpass";
@@ -266,31 +204,8 @@ export function stopScore() {
   }, 700);
 }
 
-
 /** The burst of static that opens and closes a transmission. */
-export function squelch(dur = 0.16) {
-  unlockAudio();
-  if (!ctx || muted) return;
-  const t = ctx.currentTime;
-  const len = Math.floor(ctx.sampleRate * dur);
-  const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-  const src = ctx.createBufferSource();
-  src.buffer = buffer;
-  const band = ctx.createBiquadFilter();
-  band.type = "bandpass";
-  band.frequency.value = 2200;
-  band.Q.value = 0.8;
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(0.05, t);
-  g.gain.setValueAtTime(0.05, t + dur * 0.8);
-  g.gain.linearRampToValueAtTime(0.0001, t + dur);
-  src.connect(band);
-  band.connect(g);
-  g.connect(bus("sfx"));
-  src.start(t);
-}
+export const squelch = (dur = 0.16) => play((b, t) => hush(b, t, dur));
 
 /**
  * Says a radio line aloud with the browser's own voice, when it has one for the language in use, between

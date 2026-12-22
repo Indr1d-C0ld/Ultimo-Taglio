@@ -3,9 +3,11 @@ import { Environment, Lightformer, OrbitControls, useProgress } from "@react-thr
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Bloom, DepthOfField, EffectComposer, N8AO, ToneMapping } from "@react-three/postprocessing";
-import { ToneMappingMode, type DepthOfFieldEffect } from "postprocessing";
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ToneMappingMode, type DepthOfFieldEffect, type EffectComposer as ComposerImpl } from "postprocessing";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import * as THREE from "three";
+import { judgeWindow, loadFailures, mayLift, meter, newJudge, steadyRate, storeFailures, type Judge } from "../autoQuality";
+import type { Quality } from "../settings";
 import { fx, useGame } from "../store";
 import { Device, inspectPoint, roomDrop } from "./Device";
 import { Finale } from "./Finale";
@@ -17,19 +19,31 @@ import { Backlot, KEY, Stage, useHouseLights } from "./Stage";
 
 /** Density and shadow map size by picture quality. */
 const PICTURE = {
-  alta: { dpr: [1, 2] as [number, number], shadow: 2048, samples: 4, ao: "medium" as const, halfAo: true },
-  media: { dpr: [1, 1.25] as [number, number], shadow: 1024, samples: 4, ao: "performance" as const, halfAo: true },
-  bassa: { dpr: [0.75, 1] as [number, number], shadow: 512, samples: 0, ao: null, halfAo: true },
+  alta: { density: 2, pixels: 8.3e6, shadow: 2048, samples: 4, ao: "medium" as const, halfAo: true },
+  media: { density: 1.25, pixels: 3.7e6, shadow: 1024, samples: 4, ao: "performance" as const, halfAo: true },
+  bassa: { density: 1, pixels: 1.6e6, shadow: 512, samples: 0, ao: null, halfAo: true },
 };
+
+/** Pixels to draw per CSS pixel: what the screen has, within what the level may spend. A 4K monitor is four ordinary ones. */
+function useDensity(quality: Quality) {
+  const [, look] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    window.addEventListener("resize", look);
+    return () => window.removeEventListener("resize", look);
+  }, []);
+  const { density, pixels } = PICTURE[quality];
+  return Math.max(0.5, Math.min(window.devicePixelRatio, density, Math.sqrt(pixels / (window.innerWidth * window.innerHeight))));
+}
 
 export function BombCanvas() {
   const quality = useGame((s) => s.settings.quality);
+  const density = useDensity(quality);
   return (
     <>
     <Canvas
       // three no longer ships the old soft variant: its plain PCF map is the filtered one now.
       shadows="percentage"
-      dpr={PICTURE[quality].dpr}
+      dpr={density}
       camera={{ position: [1.85, 1.45, 2.35], fov: 34, near: 0.08, far: 40 }}
       gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping }}
       onCreated={({ gl }) => {
@@ -55,6 +69,7 @@ export function BombCanvas() {
       <Finale />
       <Controls />
       <Clock />
+      <Watch />
       <Maneggio />
       <DevHandle />
       <Effects />
@@ -117,10 +132,15 @@ function Effects() {
       coc.worldFocusRange += (near.current.range - coc.worldFocusRange) * k;
     }
   });
+  // The composer follows the size of the canvas by itself, but not its density.
+  const lab = useRef<ComposerImpl>(null);
+  const size = useThree((s) => s.size);
+  const density = useThree((s) => s.viewport.dpr);
+  useEffect(() => lab.current?.setSize(size.width, size.height), [size, density, quality]);
   if (!on) return null;
   const q = PICTURE[quality];
   return (
-    <EffectComposer key={quality} multisampling={q.samples}>
+    <EffectComposer ref={lab} key={quality} multisampling={q.samples}>
       {q.ao ? <N8AO aoRadius={0.32} distanceFalloff={0.7} intensity={2.6} quality={q.ao} halfRes={q.halfAo} color="#0a0605" /> : <></>}
       {quality === "bassa" ? <></> : <DepthOfField ref={lens} worldFocusRange={3.1} bokehScale={4.2} resolutionScale={0.5} />}
       {/* Threshold above white: only lamps, the filament, sparks and displays bleed, not lit leather. */}
@@ -343,6 +363,63 @@ function Clock() {
       acc.current = 0;
       useGame.getState().dispatch({ type: "tick", dt: step });
     }
+  });
+  return null;
+}
+
+/** Seconds in a reading, and seconds left out after anything that stalls the picture by itself. */
+const READING = 3;
+const SETTLE = 2.5;
+
+/** Counts the frames as they really come and, if the player left the choice to the game, acts on it. */
+function Watch() {
+  const auto = useGame((s) => s.settings.auto);
+  const quality = useGame((s) => s.settings.quality);
+  const take = useGame((s) => s.take);
+  const judge = useRef<Judge | null>(null);
+  const reading = useRef({ last: 0, from: 0, gaps: [] as number[] });
+  const rest = (seconds: number) => {
+    reading.current.gaps = [];
+    reading.current.from = performance.now() + seconds * 1000;
+  };
+  // A change of level or of scene rebuilds textures and shaders: that is not how the picture runs.
+  useEffect(() => rest(SETTLE), [quality, take]);
+  // Back to automatic after a choice by hand: start with an open mind.
+  useEffect(() => {
+    judge.current = newJudge(auto ? loadFailures() : {});
+  }, [auto]);
+  // A better picture, if one is due.
+  const lift = useCallback(() => {
+    const st = useGame.getState();
+    const upper = judge.current && st.settings.auto ? mayLift(judge.current, st.settings.quality, Date.now()) : null;
+    if (!upper) return;
+    judge.current!.fluid = 0;
+    st.autoSettle(upper, false);
+  }, []);
+  // The slate is up: nobody will see the picture change behind it.
+  useEffect(() => {
+    if (take) lift();
+  }, [take, lift]);
+  useFrame(() => {
+    const now = performance.now();
+    const r = reading.current;
+    const gap = now - r.last;
+    r.last = now;
+    const st = useGame.getState();
+    // A hidden tab, a sleeping laptop, models still landing.
+    if (gap > 1000 || document.hidden || !st.ready) return rest(1);
+    if (now < r.from) return;
+    r.gaps.push(gap);
+    if (now - r.from < READING * 1000) return;
+    const fps = steadyRate(r.gaps);
+    meter.fps = Math.round(fps);
+    rest(0);
+    if (!st.settings.auto || !judge.current || st.paused || (st.phase !== "boot" && st.phase !== "play")) return;
+    const v = judgeWindow(judge.current, st.settings.quality, fps, Date.now());
+    if (JSON.stringify(v.judge.failed) !== JSON.stringify(judge.current.failed)) storeFailures(v.judge.failed);
+    judge.current = v.judge;
+    if (v.quality !== st.settings.quality) st.autoSettle(v.quality, v.lighter);
+    else if (st.phase === "boot") lift();
   });
   return null;
 }

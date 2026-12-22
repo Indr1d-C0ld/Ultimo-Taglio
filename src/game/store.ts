@@ -1,6 +1,6 @@
 import { retitle } from "./generate";
 import { create } from "zustand";
-import { beep, blip, boom, clamp, clap, holdAudio, hushVoice, radioVoice, setLevels, setMuted, setTension, snip, startScore, stopScore, unlockAudio, win } from "./audio";
+import { beep, blip, boom, clamp, clap, click, holdAudio, hushVoice, openStudio, radioVoice, setHouse, setLevels, setMuted, setTension, snip, startScore, stopScore, unlatch, unlockAudio, win } from "./audio";
 import { GUIDE } from "./guide";
 import { loadLang, setLang, storeLang, type Lang } from "./i18n";
 import { initialState, radioAnswer, reduce } from "./logic";
@@ -14,7 +14,7 @@ import {
   selectProfile,
   type Save,
 } from "./save";
-import { loadSettings, storeSettings, type Settings } from "./settings";
+import { loadSettings, storeSettings, type Quality, type Settings } from "./settings";
 import { earnedAwards, recordOf, type RunRecord } from "./stats";
 import type { Action, RunState, Tool } from "./types";
 
@@ -52,6 +52,10 @@ interface UiState {
   setPaused: (paused: boolean) => void;
   settings: Settings;
   setSettings: (patch: Partial<Settings>) => void;
+  /** The game changed the picture level by itself; the player is told only when something was taken away. */
+  autoSettle: (quality: Quality, lighter: boolean) => void;
+  /** Passing word on screen. The number makes the same word show twice. */
+  notice: { id: number; quality: Quality } | null;
   /** The control room: volumes, picture, commands. */
   regia: boolean;
   toggleRegia: () => void;
@@ -209,6 +213,11 @@ export const useGame = create<GameStore>((set, get) => ({
     storeSettings(settings);
     set({ settings });
   },
+  notice: null,
+  autoSettle: (quality, lighter) => {
+    get().setSettings({ quality });
+    set({ notice: lighter ? { id: (get().notice?.id ?? 0) + 1, quality } : null });
+  },
   regia: false,
   toggleRegia: () => set({ regia: !get().regia }),
   guided: false,
@@ -249,6 +258,8 @@ export const useGame = create<GameStore>((set, get) => ({
       if (next.cutIds.length > prev.cutIds.length) snip();
       if (next.tally.probes > prev.tally.probes) blip();
       if (next.jumpers.length > prev.jumpers.length) clamp();
+      if (prev.phase === "play" && next.lidOpen && !prev.lidOpen) unlatch();
+      if (prev.phase === "play" && (action.type === "keypad" || action.type === "dial")) click();
       if (prev.phase === "play" && next.phase === "boom") boom();
       else if (prev.phase === "play" && next.phase === "safe") win();
       else if (next.phase === "play" && next.twinLeft !== null && prev.twinLeft !== null && next.twinLeft < prev.twinLeft) beep(1760);
@@ -337,9 +348,28 @@ export function emitView(type: "zoom-in" | "zoom-out" | "reset" | "focus") {
 setLevels(useGame.getState().settings);
 setMuted(!useGame.getState().sound);
 
-// Leaving the tab stops the frame loop, and with it the clock: say so, instead of letting the score play to nobody.
+/** How much of the studio is lit: the UV lamp and the blackout turn it off, an explosion takes it with it. */
+export const houseLights = (s: Pick<GameStore, "phase" | "uv" | "mods">) =>
+  s.phase === "boom" ? 0.12 : s.uv && s.phase !== "boot" ? 0.05 : s.phase === "play" && s.mods.includes("luci-basse") ? 0.02 : 1;
+
+// What is switched on can be heard as well as seen.
+useGame.subscribe((s, p) => {
+  if (s.phase === p.phase && s.uv === p.uv && s.xray === p.xray && s.mods === p.mods && s.listenLeft > 0 === p.listenLeft > 0) return;
+  const on = s.phase !== "boot";
+  setHouse({ lights: houseLights(s), uv: s.uv && on, xray: s.xray && s.phase === "play", blast: s.phase === "boom", listening: s.phase === "play" && s.listenLeft > 0 });
+});
+
 if (typeof document !== "undefined") {
+  // Leaving the tab stops the frame loop, and with it the clock: say so, instead of letting the set play to nobody.
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) useGame.getState().setPaused(true);
+    holdAudio(document.hidden || useGame.getState().paused);
   });
+  // Browsers let a page sound only after a gesture. With the sound off there is no need of one.
+  const wake = () => {
+    if (!useGame.getState().sound) return;
+    openStudio();
+    for (const type of ["pointerdown", "keydown"]) document.removeEventListener(type, wake);
+  };
+  for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, wake);
 }

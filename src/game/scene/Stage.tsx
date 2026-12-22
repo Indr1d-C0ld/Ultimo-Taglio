@@ -1,13 +1,13 @@
 import { RoundedBox } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { lang, t } from "../i18n";
 import type { Quality } from "../settings";
-import { useGame } from "../store";
+import { houseLights, useGame } from "../store";
 import { bake } from "./bake";
 import { roomDrop } from "./Device";
-import { makeSurface, makeWall } from "./surfaces";
+import { makeSurface, makeWall, release, type Surface } from "./surfaces";
 
 /** Top of the bench. Every shell rests its underside here. */
 const TOP = -0.255;
@@ -21,9 +21,9 @@ const DETAIL: Record<Quality, { wood: number; rest: number; dust: number }> = {
   bassa: { wood: 1024, rest: 512, dust: 0 },
 };
 
-/** How much of the studio is lit: blackout and the UV lamp turn it off, an explosion takes it with it. */
+/** The light of the studio, following the switches with the inertia of a lamp. */
 export function useHouseLights() {
-  const target = useGame((s) => (s.phase === "boom" ? 0.12 : s.uv && s.phase !== "boot" ? 0.05 : s.phase === "play" && s.mods.includes("luci-basse") ? 0.02 : 1));
+  const target = useGame(houseLights);
   const level = useRef(target);
   useFrame((_, delta) => {
     level.current += (target - level.current) * (1 - Math.exp(-6 * Math.min(delta, 0.1)));
@@ -61,11 +61,24 @@ export function Backlot() {
   );
 }
 
+/** Frees the textures of the level just left. Only once they are replaced: they are never needed again, the new ones are. */
+function useReplaced(now: Surface | THREE.Texture) {
+  const kept = useRef(now);
+  useEffect(() => {
+    if (kept.current !== now) release(kept.current);
+    kept.current = now;
+  }, [now]);
+}
+
 /** Workbench in old planks, with a hide mat to work on. */
 function Bench({ quality }: { quality: Quality }) {
   const gl = useThree((s) => s.gl);
-  const wood = useMemo(() => makeSurface(gl, "wood", DETAIL[quality].wood, [4.6, 2.8], 1.6), [gl, quality]);
-  const hide = useMemo(() => makeSurface(gl, "hide", DETAIL[quality].rest, [3.1, 2.15], 1.1), [gl, quality]);
+  // Keyed by size, not by level: two levels that share a size must not bake the same planks twice.
+  const { wood: fine, rest } = DETAIL[quality];
+  const wood = useMemo(() => makeSurface(gl, "wood", fine, [4.6, 2.8], 1.6), [gl, fine]);
+  const hide = useMemo(() => makeSurface(gl, "hide", rest, [3.1, 2.15], 1.1), [gl, rest]);
+  useReplaced(wood);
+  useReplaced(hide);
   const legs = useMemo(() => {
     const group = new THREE.Group();
     const steel = new THREE.MeshStandardMaterial({ color: "#1b1c1f", metalness: 0.85, roughness: 0.48 });
@@ -132,12 +145,16 @@ function Stitches() {
 /** Floor and the wall that runs all the way round. */
 function Studio({ quality }: { quality: Quality }) {
   const gl = useThree((s) => s.gl);
-  const wall = useMemo(() => makeWall(gl, quality === "alta" ? 512 : 256), [gl, quality]);
+  const { rest } = DETAIL[quality];
+  const bricks = quality === "alta" ? 512 : 256;
+  const wall = useMemo(() => makeWall(gl, bricks), [gl, bricks]);
   const floor = useMemo(() => {
-    const s = makeSurface(gl, "concrete", DETAIL[quality].rest, [8, 8], 1);
+    const s = makeSurface(gl, "concrete", rest, [8, 8], 1);
     for (const tex of [s.map, s.normalMap, s.roughnessMap]) tex.repeat.set(2, 2);
     return s;
-  }, [gl, quality]);
+  }, [gl, rest]);
+  useReplaced(wall);
+  useReplaced(floor);
   const paint = useRef<THREE.MeshBasicMaterial>(null);
   const house = useHouseLights();
   useFrame(() => paint.current?.color.setScalar(house.current));

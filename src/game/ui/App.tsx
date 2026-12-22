@@ -162,6 +162,7 @@ export function App() {
             <Notebook />
             <NotebookNudge />
             <HoverChip />
+            <PictureNotice />
           </div>
           <Dossier />
         </div>
@@ -474,6 +475,26 @@ function HoverChip() {
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3">
       <p className="panel px-3 py-1 font-mono text-xs text-fg">{text}</p>
+    </div>
+  );
+}
+
+/** The game has made the picture lighter by itself: say it once, and where to change it back. */
+function PictureNotice() {
+  const notice = useGame((s) => s.notice);
+  const [seen, setSeen] = useState(0);
+  useEffect(() => {
+    if (!notice) return;
+    const id = setTimeout(() => setSeen(notice.id), 7000);
+    return () => clearTimeout(id);
+  }, [notice]);
+  if (!notice || notice.id === seen) return null;
+  return (
+    <div role="status" className="pointer-events-none absolute inset-x-0 bottom-14 flex justify-center px-3">
+      <p className="panel px-3 py-1.5 text-xs text-fg">
+        {notice.quality === "media" ? t("Il computer faticava: qualità dell'immagine portata a media.") : t("Il computer faticava: qualità dell'immagine portata a bassa.")}
+        <span className="ml-2 text-muted">{t("Si cambia in Regia.")}</span>
+      </p>
     </div>
   );
 }

@@ -69,9 +69,11 @@ sull'isolante.
   resta nel browser.
 - **Sfide**: a fine scena si copia il risultato con un link che apre, a chi lo riceve, lo
   stesso ordigno con le stesse regole.
-- **Regia**: volumi separati per effetti, colonna sonora e voce, tre qualità d'immagine,
-  scosse disattivabili, schermo intero. In pausa il banco è coperto: non si studia a
-  orologio fermo.
+- **Regia**: volumi separati per effetti, ambiente del set, colonna sonora e voce, qualità
+  d'immagine, scosse disattivabili, schermo intero. In pausa il banco è coperto: non si
+  studia a orologio fermo.
+- **Qualità automatica**: il gioco misura i fotogrammi e, se il computer fatica, alleggerisce
+  l'immagine da solo e lo dice. Torna su quando può, ma solo dove il cambio non si vede.
 - **Due lingue**, italiano e inglese: si cambia dalla testata in qualunque momento, anche a
   scena aperta. Al primo avvio decide la lingua del browser, o `?lang=it` / `?lang=en`
   nell'indirizzo.
@@ -81,6 +83,10 @@ sull'isolante.
   sullo sfondo, un Fresnel al tungsteno che taglia la polvere. Occlusione ambientale,
   profondità di campo, bagliore, correzione colore da pellicola; i raggi X sono una lastra,
   la vernice UV brilla davvero, l'esplosione è fuoco, scintille, fumo e onda d'urto.
+
+- **Il sonoro del set**: l'aria del teatro di posa, le lampade che ronzano, un passo lontano;
+  il neon della lampada UV, le scintille del taglio, il ciak che batte, i rottami che
+  ricadono sul banco dopo lo scoppio. Nessuna registrazione: è tutto calcolato al momento.
 
 ## Galleria
 
@@ -94,7 +100,6 @@ sull'isolante.
 | La cifra **sotto la base**, visibile solo sollevando la valigetta alla luce UV. | Il **complice alla radio**: fatti sulla scena, mai quale filo. |
 | ![Prova guidata](docs/img/prova-guidata.jpg) | ![Regia](docs/img/regia.jpg) |
 | La **prova guidata**: un passo alla volta, con i morsetti giusti che si accendono. | La **regia**: volumi, qualità dell'immagine e tutti i comandi. |
-
 | ![Raggi](docs/img/raggi.jpg) | ![Esplosione](docs/img/esplosione.jpg) |
 | I **raggi**: il guscio diventa una lastra. | **Fine rullo**: il taglio era quello sbagliato. |
 
@@ -113,7 +118,7 @@ Serve Node.js 22 o successivo.
 ```bash
 npm install
 npm run dev        # server di sviluppo
-npm test           # 63 test: generazione, circuito, logica, guida, bilanciamento, statistiche, lingue
+npm test           # 72 test: generazione, circuito, logica, guida, bilanciamento, statistiche, lingue, qualità
 npm run build      # controllo dei tipi + sito statico in dist/
 ```
 
@@ -153,7 +158,9 @@ continua a muovere la camera.
 | `src/game/share.ts` | Sfide: link e testo del risultato |
 | `src/game/i18n.ts`, `en.ts` | Le due lingue: funzione `t()` e dizionario inglese |
 | `src/game/settings.ts` | Preferenze: volumi, qualità, scosse |
-| `src/game/audio.ts` | Suoni, colonna di tensione e voce della radio (Web Audio) |
+| `src/game/autoQuality.ts` | Qualità automatica: quando scendere, quando riprovare a salire |
+| `src/game/synth.ts` | Le ricette dei suoni: esplosione, scintille, ambiente, eco della sala |
+| `src/game/audio.ts` | Il banco del suono nel gioco, colonna di tensione e voce della radio |
 | `src/game/scene/` | Scena 3D: gusci, moduli, fili, attrezzi in mano, finale |
 | `src/game/scene/bake.ts` | Fusione delle geometrie ferme e indice dei triangoli per il puntatore |
 | `src/game/scene/Stage.tsx`, `surfaces.ts` | Il set: banco, teatro di posa, luce nella polvere; legno, cuoio e cemento calcolati sulla scheda video |
@@ -174,6 +181,21 @@ accendono vengono fuse al caricamento, e un BVH (`three-mesh-bvh`) tiene leggero
 puntatore. Le ombre si ridisegnano a fotogrammi alterni. Legno, cuoio,
 cemento e mattoni non sono immagini scaricate: li calcola uno shader all'avvio. I caratteri sono serviti dal sito: a runtime non c'è
 nessuna risorsa esterna.
+
+### Qualità automatica
+
+Ogni tre secondi una finestra di fotogrammi diventa una cadenza, senza contare i pochi
+peggiori. Sotto i 42 al secondo per due finestre di fila, o sotto i 24 in una sola, si scende
+di un livello. Per risalire aspetta il salone o il ciak d'apertura, e se un livello ha già
+fallito lo riprova dopo dieci minuti, poi quaranta, e così via. Se scendere non guadagna
+niente, la colpa non è dell'immagine: rende il livello di partenza e non ci riprova.
+Il giudice è una funzione pura, e i test gli fanno passare serate intere su computer finti.
+
+### Il suono
+
+Rumore filtrato e oscillatori, con Web Audio. Ogni suono è una ricetta che riceve il banco su
+cui suonare: la stessa suona nel gioco e, fuori linea, finisce in un file da misurare. In
+fondo alla catena un compressore e un tetto impediscono allo scoppio di gracchiare.
 
 ### Le due lingue
 
@@ -200,8 +222,10 @@ ridistribuirlo alle stesse condizioni, senza alcuna garanzia.
 
 ## Limiti noti
 
-- La qualità **alta** chiede una scheda grafica dedicata. Su una integrata conviene la
-  **bassa**, dalla regia: niente occlusione, sfocatura né polvere.
+- La qualità **alta** chiede una scheda grafica dedicata. Su una integrata il gioco scende da
+  solo, fino alla **bassa**: niente occlusione, sfocatura né polvere.
+- Quando il livello cambia a scena aperta l'immagine si ferma per un momento. L'orologio
+  della scena non lo fa pagare per intero.
 - Pensato per il PC: su telefono non è né comodo né previsto.
 - La voce del complice usa la sintesi vocale del browser e parla solo dove è installata
   una voce della lingua scelta; altrove restano il fruscio e il testo.
@@ -211,6 +235,14 @@ ridistribuirlo alle stesse condizioni, senza alcuna garanzia.
   usa l'esportazione dal camerino.
 
 ## Novità
+
+**0.5.0**
+
+- Qualità automatica: se il computer fatica l'immagine si alleggerisce da sola. Chi aveva
+  scelto a mano media o bassa la ritrova; dalla regia si può sempre decidere.
+- Sugli schermi molto densi ogni livello ha un tetto di pixel.
+- Sonoro rifatto: esplosione, taglio con le scintille, ciak, coperchio, messa in salvo.
+- Ambiente del set, con il suo volume: aria, lampade, neon UV, raggi, rumori fuori scena.
 
 **0.4.0**
 

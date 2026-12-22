@@ -7,12 +7,17 @@ export interface Settings {
   sfx: number;
   score: number;
   voice: number;
+  /** The studio around the bench: air, lamps, somebody moving a cable. */
+  ambience: number;
+  /** The level in use, whoever chose it. */
   quality: Quality;
+  /** The game picks the level by itself, watching the frame rate. */
+  auto: boolean;
   /** Camera shake and tremor of the hand. */
   shake: boolean;
 }
 
-export const DEFAULTS: Settings = { master: 0.8, sfx: 1, score: 0.8, voice: 0.9, quality: "alta", shake: true };
+export const DEFAULTS: Settings = { master: 0.8, sfx: 1, score: 0.8, voice: 0.9, ambience: 0.8, quality: "alta", auto: true, shake: true };
 const KEY = "ultimo-taglio-regia";
 
 const level = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback);
@@ -25,7 +30,10 @@ export function cleanSettings(raw: unknown): Settings {
     sfx: level(r.sfx, DEFAULTS.sfx),
     score: level(r.score, DEFAULTS.score),
     voice: level(r.voice, DEFAULTS.voice),
+    ambience: level(r.ambience, DEFAULTS.ambience),
     quality: r.quality === "media" || r.quality === "bassa" ? r.quality : "alta",
+    // Before there was an automatic level, anything but the default had been picked by hand.
+    auto: typeof r.auto === "boolean" ? r.auto : r.quality !== "media" && r.quality !== "bassa",
     shake: typeof r.shake === "boolean" ? r.shake : DEFAULTS.shake,
   };
 }

@@ -1,3 +1,4 @@
+import { meter } from "../autoQuality";
 import { localized, t } from "../i18n";
 import { X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -5,9 +6,10 @@ import { KIT } from "../kit";
 import type { Quality, Settings } from "../settings";
 import { useGame } from "../store";
 
-const FADERS: { id: "master" | "sfx" | "score" | "voice"; label: string }[] = localized([
+const FADERS: { id: "master" | "sfx" | "ambience" | "score" | "voice"; label: string }[] = localized([
   { id: "master", label: "Generale" },
   { id: "sfx", label: "Effetti" },
+  { id: "ambience", label: "Ambiente del set" },
   { id: "score", label: "Colonna sonora" },
   { id: "voice", label: "Voce alla radio" },
 ], ["label"]);
@@ -66,6 +68,7 @@ export function Regia() {
   const setSettings = useGame((s) => s.setSettings);
   const sound = useGame((s) => s.sound);
   const toggleSound = useGame((s) => s.toggleSound);
+  const picked = QUALITY.find((q) => q.id === settings.quality)!;
   const effects = useGame((s) => s.effects);
   const toggleEffects = useGame((s) => s.toggleEffects);
   if (!open) return null;
@@ -86,20 +89,30 @@ export function Regia() {
               <Fader key={f.id} label={f.label} value={settings[f.id]} disabled={!sound} onChange={(value) => setSettings({ [f.id]: value } as Partial<Settings>)} />
             ))}
             <Title>{t("IMMAGINE")}</Title>
-            <div className="grid grid-cols-3 gap-1" role="group" aria-label={t("Qualità dell'immagine")}>
+            <div className="grid grid-cols-4 gap-1" role="group" aria-label={t("Qualità dell'immagine")}>
+              <button
+                type="button"
+                aria-pressed={settings.auto}
+                onClick={() => setSettings({ auto: true })}
+                className={`h-9 rounded-sm border text-sm ${settings.auto ? "border-accent bg-surface text-fg" : "border-line text-muted"}`}
+              >
+                {t("Automatica")}
+              </button>
               {QUALITY.map((q) => (
                 <button
                   key={q.id}
                   type="button"
-                  aria-pressed={settings.quality === q.id}
-                  onClick={() => setSettings({ quality: q.id })}
-                  className={`h-9 rounded-sm border text-sm ${settings.quality === q.id ? "border-accent bg-surface text-fg" : "border-line text-muted"}`}
+                  aria-pressed={!settings.auto && settings.quality === q.id}
+                  onClick={() => setSettings({ quality: q.id, auto: false })}
+                  className={`h-9 rounded-sm border text-sm ${!settings.auto && settings.quality === q.id ? "border-accent bg-surface text-fg" : "border-line text-muted"}`}
                 >
                   {q.label}
                 </button>
               ))}
             </div>
-            <p className="mt-1 text-xs text-faint">{QUALITY.find((q) => q.id === settings.quality)!.note}</p>
+            <p className="mt-1 text-xs text-faint">
+              {settings.auto ? t("Il gioco misura la fluidità e sceglie da sé. Adesso: {0}.", picked.label.toLowerCase()) : picked.note} <Rate />
+            </p>
             <Switch label={t("Effetti di lente: bagliore, fuoco, vignetta")} on={effects} onChange={toggleEffects} />
             <Switch label={t("Scosse e mano che trema")} on={settings.shake} onChange={() => setSettings({ shake: !settings.shake })} />
             <Fullscreen />
@@ -129,6 +142,16 @@ export function Regia() {
       </div>
     </div>
   );
+}
+
+/** What the machine is doing with it, once a second. Empty until there is a reading. */
+function Rate() {
+  const [fps, setFps] = useState(meter.fps);
+  useEffect(() => {
+    const id = setInterval(() => setFps(meter.fps), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return fps > 0 ? <span className="whitespace-nowrap text-muted">{t("{0} fotogrammi al secondo.", fps)}</span> : null;
 }
 
 function Title({ children }: { children: ReactNode }) {

@@ -70,6 +70,12 @@ export type SurfaceKind = keyof typeof KINDS;
 
 const VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
+const TARGETS = new WeakMap<THREE.Texture, THREE.WebGLRenderTarget>();
+/** A baked texture belongs to the target it was drawn in: that is what has to go. */
+export function release(baked: Surface | THREE.Texture) {
+  for (const tex of baked instanceof THREE.Texture ? [baked] : [baked.map, baked.normalMap, baked.roughnessMap]) TARGETS.get(tex)?.dispose();
+}
+
 /** `span` is the size, in bench units, of the area one copy of the texture covers. */
 export function makeSurface(gl: THREE.WebGLRenderer, kind: SurfaceKind, size: number, span: [number, number], relief = 1): Surface {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
@@ -95,6 +101,7 @@ export function makeSurface(gl: THREE.WebGLRenderer, kind: SurfaceKind, size: nu
     gl.setRenderTarget(before);
     material.dispose();
     const tex = target.texture;
+    TARGETS.set(tex, target);
     tex.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
     tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping;
     return tex;
@@ -147,6 +154,7 @@ export function makeWall(gl: THREE.WebGLRenderer, size: number): THREE.Texture {
   gl.setRenderTarget(before);
   material.dispose();
   quad.geometry.dispose();
+  TARGETS.set(target.texture, target);
   target.texture.wrapS = THREE.RepeatWrapping;
   target.texture.anisotropy = 4;
   return target.texture;

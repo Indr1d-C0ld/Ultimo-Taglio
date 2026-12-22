@@ -58,8 +58,15 @@ New here? Start with the **guided rehearsal**: an easy device, no clock, nine st
 - **Log and statistics**: score sheets, critics' verdicts, career, hall of fame,
   leaderboard between performers, sixteen awards. Profiles need no password and stay in the
   browser; they can be exported as text.
-- **Control room**: separate volumes, three picture qualities, shakes you can turn off. When
-  the game is paused the bench is covered: no studying while the clock is stopped.
+- **Control room**: separate volumes for effects, set ambience, score and voice, picture
+  quality, shakes you can turn off. When the game is paused the bench is covered: no studying
+  while the clock is stopped.
+- **Automatic quality**: the game measures its own frame rate and, if the computer struggles,
+  makes the picture lighter and says so. It climbs back when it can, but only where the
+  change goes unseen.
+- **The sound of the set**: the air of the sound stage, humming lamps, a step far away; the
+  tube of the UV lamp, the sparks of a cut, the clapperboard, debris landing on the bench
+  after the blast. No recordings: everything is computed on the spot.
 - **A real set around the device**: wooden bench, stitched leather mat, a sound stage out of
   focus behind, a tungsten Fresnel cutting through the dust. Ambient occlusion, depth of
   field, bloom and a film colour grade; X-ray is a radiograph, UV paint really glows, and the
@@ -86,7 +93,7 @@ You need Node.js 22 or later.
 ```bash
 npm install
 npm run dev        # development server
-npm test           # 63 tests: generation, circuit, rules, guide, balance, statistics, languages
+npm test           # 72 tests: generation, circuit, rules, guide, balance, statistics, languages, quality
 npm run build      # type check + static site in dist/
 ```
 
@@ -123,12 +130,26 @@ scene: the tests play it from start to finish over hundreds of seeds.
 | `src/game/generate.ts`, `circuit.ts` | From seed to wiring; the circuit simulator |
 | `src/game/logic.ts` | The rules: tools, guards, clock, endings |
 | `src/game/guide.ts`, `campaign.ts`, `sequence.ts` | Guided rehearsal, film, long take |
+| `src/game/autoQuality.ts` | Automatic quality: when to step down, when to try again |
+| `src/game/synth.ts`, `audio.ts` | The recipes of the sounds; the desk that plays them, score and radio voice |
 | `src/game/i18n.ts`, `en.ts` | The two languages |
 | `src/game/scene/` | 3D scene: shells, modules, wires, tools, finale |
 | `src/game/scene/Stage.tsx`, `surfaces.ts` | The set; wood, leather and concrete computed on the graphics card |
 | `src/game/scene/grade.ts`, `pyro.tsx`, `accents.tsx` | Colour grade and shock wave; fire, sparks, smoke; passing lights |
 | `src/game/ui/` | Interface |
 | `public/models/` | 3D models (GLB) |
+
+**Automatic quality.** Every three seconds a window of frames becomes a rate, leaving out the
+few worst. Below 42 per second twice in a row, or below 24 once, the picture goes down a
+level. To climb back it waits for the lobby or the opening slate, and a level that has
+already failed is tried again after ten minutes, then forty, and so on. If going down gains
+nothing, the picture is not to blame: the starting level is given back and left alone. The
+judge is a pure function, and the tests put it through whole evenings on imaginary computers.
+
+**Sound.** Filtered noise and oscillators, with Web Audio. Each sound is a recipe that is
+handed the desk to play on: the same one plays in the game and, offline, ends up in a file
+that can be measured. A compressor and a ceiling at the end of the chain keep the blast from
+crackling.
 
 **Languages.** Sentences are written in Italian where they are used, inside `t("…")`, and
 looked up in `en.ts`. A test reads the source code and fails if a sentence has no English,
@@ -151,8 +172,10 @@ change it and share it under the same terms, with no warranty of any kind.
 ## Known limits
 
 - Not meant for phones.
-- **High** quality asks for a dedicated graphics card. On an integrated one choose **Low** in
-  the control room: no occlusion, no blur, no dust.
+- **High** quality asks for a dedicated graphics card. On an integrated one the game steps
+  down by itself, as far as **Low**: no occlusion, no blur, no dust.
+- When the level changes in the middle of a scene the picture stops for a moment. The clock
+  of the scene does not charge you for all of it.
 - The accomplice's voice is the browser's own speech synthesis and speaks only where a voice
   for the chosen language is installed; elsewhere you get the static and the text.
 - Statistics and profiles live in the browser's `localStorage`: export them from the
@@ -161,6 +184,10 @@ change it and share it under the same terms, with no warranty of any kind.
   log and your notes had already written down.
 
 ## What's new
+
+**0.5.0** — automatic picture quality, with a ceiling on pixels for very dense screens; new
+sound for the blast, the cut and its sparks, the clapperboard, the cover and the happy
+ending; an ambience for the set, with its own fader.
 
 **0.4.0** — new graphics from top to bottom: rebuilt set, physical lights and materials,
 ambient occlusion, light in the dust, film colour grade; X-ray, UV, sparks and explosion
