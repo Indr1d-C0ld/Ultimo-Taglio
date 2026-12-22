@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { careerOf, type RunRecord } from "./stats";
 import type { Mode } from "./types";
 
@@ -67,6 +68,11 @@ export function activeProfile(save: Save = loadSave()): Profile {
   return save.profiles.find((p) => p.id === save.activeId) ?? save.profiles[0]!;
 }
 
+/** The unnamed performer goes by the word for "guest" in the language on screen, whichever one it was born in. */
+export function profileName(profile: Profile): string {
+  return profile.name === "Ospite" || profile.name === "Guest" ? t("Ospite") : profile.name;
+}
+
 export function cleanName(name: string): string {
   return name.replace(/\s+/g, " ").trim().slice(0, 18);
 }
@@ -133,10 +139,10 @@ export function importProfile(code: string): { save: Save; error?: string } {
     const data = JSON.parse(decodeURIComponent(escape(atob(code.trim())))) as { kind?: string; profile?: Profile };
     const p = data.profile;
     if (data.kind !== "ultimo-taglio-profilo" || !p || typeof p.name !== "string" || !Array.isArray(p.runs)) {
-      return { save, error: "Questo non è un profilo di Ultimo Taglio." };
+      return { save, error: t("Questo non è un profilo di Ultimo Taglio.") };
     }
     const runs = p.runs.filter((r) => r && typeof r.id === "string" && typeof r.at === "number").slice(-MAX_RUNS);
-    const name = cleanName(p.name) || "Importato";
+    const name = cleanName(p.name) || t("Importato");
     const existing = save.profiles.find((x) => x.name.toLowerCase() === name.toLowerCase());
     if (existing) {
       // Same performer on two devices: merge the registers, one entry per scene id.
@@ -151,7 +157,7 @@ export function importProfile(code: string): { save: Save; error?: string } {
     write(save);
     return { save };
   } catch {
-    return { save, error: "Codice illeggibile. Copialo per intero." };
+    return { save, error: t("Codice illeggibile. Copialo per intero.") };
   }
 }
 
@@ -184,11 +190,11 @@ export interface FameEntry {
 /** Best scoring takes across every performer on this device. */
 export function hallOfFame(save: Save, limit = 10): FameEntry[] {
   return save.profiles
-    .flatMap((p) => p.runs.filter((r) => r.mode === "ripresa" && r.outcome === "safe").map((run) => ({ run, name: p.name })))
+    .flatMap((p) => p.runs.filter((r) => r.mode === "ripresa" && r.outcome === "safe").map((run) => ({ run, name: profileName(p) })))
     .sort((a, b) => b.run.score - a.run.score || a.run.elapsed - b.run.elapsed)
     .slice(0, limit);
 }
 
 export function modeLabel(mode: Mode): string {
-  return mode === "prova" ? "Prova generale" : "Ripresa";
+  return mode === "prova" ? t("Prova generale") : t("Ripresa");
 }

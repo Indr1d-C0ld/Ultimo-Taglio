@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { directedPath, netEdges, type NetView } from "./circuit";
 import type { Bomb, RunState } from "./types";
 
@@ -10,12 +11,6 @@ export const BRIDGE_CLIMB = 0.05;
 export const BRIDGE_BRUISE = 0.58;
 
 export type Bruise = "cap" | "code" | "other";
-
-export function bruiseOf(reason: string): Bruise {
-  if (reason.includes("condensatore")) return "cap";
-  if (reason.startsWith("sportello")) return "code";
-  return "other";
-}
 
 export function bruiseHealed(state: RunState): boolean {
   if (!state.bridgeHot || !state.bridgeCause || !state.bomb) return false;
@@ -55,7 +50,7 @@ export function stepBridge(
 
 export function bridgeSentence(bridge: number, hot: boolean, capLive: boolean): string {
   const pct = Math.round(Math.min(1, Math.max(0, bridge)) * 100);
-  if (hot) return `Ponte di scena al ${pct}% e in salita. La guardia ferita non lo raffredda: se satura, il tubo chiude il copione.`;
-  if (capLive) return `Ponte al ${pct}%. Il condensatore ancora carico lo tiene sopra il minimo. Finché l'inibitore è intero, non corre.`;
-  return `Ponte al ${pct}%. Minimo di copione, tenuto dall'inibitore. Non è una soglia: è il tubo a riposo.`;
+  if (hot) return t("Ponte di scena al {0}% e in salita. La guardia ferita non lo raffredda: se satura, il tubo chiude il copione.", pct);
+  if (capLive) return t("Ponte al {0}%. Il condensatore ancora carico lo tiene sopra il minimo. Finché l'inibitore è intero, non corre.", pct);
+  return t("Ponte al {0}%. Minimo di copione, tenuto dall'inibitore. Non è una soglia: è il tubo a riposo.", pct);
 }

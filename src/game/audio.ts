@@ -1,3 +1,4 @@
+import { lang, locale } from "./i18n";
 import type { Settings } from "./settings";
 
 let ctx: AudioContext | null = null;
@@ -292,7 +293,7 @@ export function squelch(dur = 0.16) {
 }
 
 /**
- * Says a radio line aloud with the browser's own voice, when it has an Italian one, between
+ * Says a radio line aloud with the browser's own voice, when it has one for the language in use, between
  * two bursts of static. A machine without voices just gets the static and the written line.
  */
 export function radioVoice(text: string) {
@@ -301,9 +302,9 @@ export function radioVoice(text: string) {
   try {
     const synth = window.speechSynthesis;
     synth.cancel();
-    const line = new SpeechSynthesisUtterance(text.replace(/[«»]/g, ""));
-    line.lang = "it-IT";
-    const voice = synth.getVoices().find((v) => v.lang.toLowerCase().startsWith("it"));
+    const line = new SpeechSynthesisUtterance(text.replace(/[«»“”]/g, ""));
+    line.lang = locale();
+    const voice = synth.getVoices().find((v) => v.lang.toLowerCase().startsWith(lang()));
     if (voice) line.voice = voice;
     line.rate = 1.08;
     line.pitch = 0.85;

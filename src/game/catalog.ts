@@ -1,3 +1,4 @@
+import { localized, t } from "./i18n";
 export interface Article {
   id: string;
   title: string;
@@ -5,10 +6,10 @@ export interface Article {
   body: string[];
 }
 
-export const DISCLAIMER =
-  "Archivio di scena. Ogni pezzo è un oggetto di finzione, scritto per somigliare ai film: nomi, percorsi e «metodi» valgono solo dentro questo copione. Non descrivono ordigni reali, né come si costruiscono, né come si neutralizzano fuori da un set.";
+export const disclaimer = () =>
+  t("Archivio di scena. Ogni pezzo è un oggetto di finzione, scritto per somigliare ai film: nomi, percorsi e «metodi» valgono solo dentro questo copione. Non descrivono ordigni reali, né come si costruiscono, né come si neutralizzano fuori da un set.");
 
-export const ARTICLES: Article[] = [
+export const ARTICLES: Article[] = localized([
   {
     id: "regole",
     title: "Come si legge una scena",
@@ -164,12 +165,12 @@ export const ARTICLES: Article[] = [
       "Console da regia: cuneo inclinato, vetro di plancia, lo stesso banco logico con un'altra silhouette. La procedura non cambia col vestito: cambiano solo coperchio e ombre.",
     ],
   },
-];
+], ["title", "kicker", "body"]);
 
 export const DIFFICULTY_COPY: Record<
   string,
   { label: string; text: string }
-> = {
+> = localized({
   comparsa: {
     label: "Comparsa",
     text: "Pochi fili, colori unici, niente perle. La linea dell'inibitore passa da un giunto: va trovata, non letta su un'etichetta.",
@@ -182,4 +183,4 @@ export const DIFFICULTY_COPY: Record<
     label: "Protagonista",
     text: "Due strade verso l'innesco, due rami sulla linea. A volte basta un taglio, a volte ne servono due.",
   },
-};
+});

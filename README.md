@@ -1,5 +1,7 @@
 # ULTIMO TAGLIO
 
+**Italiano** · [English](README.en.md)
+
 **Simulatore di disinnesco di un ordigno di scena, da film.** Un attrezzo di repertorio
 sul banco, un display che scende, una borsa di strumenti e nessun colore che voglia dire
 qualcosa: il filo giusto si trova misurando, non indovinando.
@@ -70,6 +72,9 @@ sull'isolante.
 - **Regia**: volumi separati per effetti, colonna sonora e voce, tre qualità d'immagine,
   scosse disattivabili, schermo intero. In pausa il banco è coperto: non si studia a
   orologio fermo.
+- **Due lingue**, italiano e inglese: si cambia dalla testata in qualunque momento, anche a
+  scena aperta. Al primo avvio decide la lingua del browser, o `?lang=it` / `?lang=en`
+  nell'indirizzo.
 - **Cinema**: ciak d'apertura, letterbox, colonna sonora di tensione generata al volo,
   profondità di campo e bagliore, esplosione e luce verde di sollievo.
 
@@ -101,12 +106,12 @@ Serve Node.js 22 o successivo.
 ```bash
 npm install
 npm run dev        # server di sviluppo
-npm test           # 56 test: generazione, circuito, logica, guida, bilanciamento, statistiche
+npm test           # 63 test: generazione, circuito, logica, guida, bilanciamento, statistiche, lingue
 npm run build      # controllo dei tipi + sito statico in dist/
 ```
 
-Il build è un sito statico con base relativa: si serve da qualunque cartella. L'interfaccia
-è in italiano ed è pensata **solo per PC**: mouse, tastiera e uno schermo largo.
+Il build è un sito statico con base relativa: si serve da qualunque cartella. Il gioco è in
+italiano e in inglese, ed è pensato **solo per PC**: mouse, tastiera e uno schermo largo.
 
 ### Comandi
 
@@ -139,6 +144,7 @@ continua a muovere la camera.
 | `src/game/stats.ts`, `save.ts` | Scheda di scena, punteggio, premi, profili |
 | `src/game/guide.ts` | Prova guidata: il passo giusto letto dallo stato della scena |
 | `src/game/share.ts` | Sfide: link e testo del risultato |
+| `src/game/i18n.ts`, `en.ts` | Le due lingue: funzione `t()` e dizionario inglese |
 | `src/game/settings.ts` | Preferenze: volumi, qualità, scosse |
 | `src/game/audio.ts` | Suoni, colonna di tensione e voce della radio (Web Audio) |
 | `src/game/scene/` | Scena 3D: gusci, moduli, fili, attrezzi in mano, finale |
@@ -158,6 +164,13 @@ accendono vengono fuse al caricamento, e un BVH (`three-mesh-bvh`) tiene leggero
 puntatore. A 1920×1080, su una GeForce RTX 3060, i fotogrammi al secondo sono più che
 raddoppiati rispetto alla 0.1. I caratteri sono serviti dal sito: a runtime non c'è
 nessuna risorsa esterna.
+
+### Le due lingue
+
+Le frasi si scrivono in italiano dove servono, dentro `t("…")`; l'inglese sta in `en.ts`, con
+la frase italiana come chiave. Un test legge i sorgenti e fallisce se a una frase manca
+l'inglese, se una non serve più o se resta dell'italiano fuori dal dizionario. Un altro
+gioca le stesse scene nelle due lingue e pretende lo stesso esito.
 
 ## Origine e crediti
 
@@ -179,11 +192,18 @@ ridistribuirlo alle stesse condizioni, senza alcuna garanzia.
 
 - Pensato per il PC: su telefono non è né comodo né previsto.
 - La voce del complice usa la sintesi vocale del browser e parla solo dove è installata
-  una voce italiana; altrove restano il fruscio e il testo.
+  una voce della lingua scelta; altrove restano il fruscio e il testo.
+- Cambiando lingua a scena aperta cambia tutto quello che è a schermo, tranne ciò che
+  registro e appunti avevano già scritto.
 - Statistiche e profili vivono nel `localStorage` del browser: per portarli altrove si
   usa l'esportazione dal camerino.
 
 ## Novità
+
+**0.3.0**
+
+- Il gioco è anche in inglese: interfaccia, film, archivio, prova guidata, voce alla radio.
+- README in inglese.
 
 **0.2.0**
 

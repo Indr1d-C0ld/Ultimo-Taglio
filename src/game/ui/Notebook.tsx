@@ -1,3 +1,4 @@
+import { localized, t } from "../i18n";
 import { X } from "lucide-react";
 import { wireClass, wireSeat, type NetView, type WireClass } from "../circuit";
 import { colorHex, colorName, terminalLabel } from "../palette";
@@ -22,7 +23,7 @@ const PLACE: Record<string, [number, number]> = {
   "led-in": [400, 350],
 };
 
-const CLASS: Record<WireClass, { label: string; tone: string }> = {
+const CLASS: Record<WireClass, { label: string; tone: string }> = localized({
   trappola: { label: "TRAPPOLA", tone: "#e23b2b" },
   linea: { label: "LINEA", tone: "#d6e38a" },
   timer: { label: "TIMER", tone: "#ffb020" },
@@ -32,7 +33,7 @@ const CLASS: Record<WireClass, { label: string; tone: string }> = {
   cieco: { label: "CIECO", tone: "#a89884" },
   morto: { label: "MORTO", tone: "#6f6256" },
   rotto: { label: "ROTTO", tone: "#6f6256" },
-};
+}, ["label"]);
 
 /**
  * Places for the harness terminals the notebook knows about. They sit on two neutral rows
@@ -86,30 +87,28 @@ export function Notebook() {
   return (
     <div className="pointer-events-auto absolute bottom-3 left-3 z-10 w-[38rem] max-w-[calc(100%-1.5rem)] rounded-sm border border-line bg-bg-raised/95 shadow-xl">
       <div className="flex items-center justify-between border-b border-line px-3 py-1">
-        <p className="font-display text-sm tracking-[0.18em] text-fg">TACCUINO · SCHEMA</p>
-        <p className="text-[11px] text-muted">
-          {wires.length} fili letti su {bomb.wires.length} · {traps} trappole viste
-        </p>
-        <button type="button" onClick={toggle} className="grid size-8 place-items-center text-muted" aria-label="Chiudi il taccuino">
+        <p className="font-display text-sm tracking-[0.18em] text-fg">{t("TACCUINO · SCHEMA")}</p>
+        <p className="text-[11px] text-muted">{t("{0} fili letti su {1} · {2} trappole viste", wires.length, bomb.wires.length, traps)}</p>
+        <button type="button" onClick={toggle} className="grid size-8 place-items-center text-muted" aria-label={t("Chiudi il taccuino")}>
           <X className="size-4" />
         </button>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" role="img" aria-label="Schema del circuito misurato finora">
+      <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" role="img" aria-label={t("Schema del circuito misurato finora")}>
         <rect x="0" y="0" width={W} height={H} fill="#14110f" />
         {/* Faint guides: where the firing path and the inhibitor line would run if they were straight. */}
-        <text x={300} y={66} textAnchor="middle" fontSize="9" fill="#3c342c" letterSpacing="2">CELLA → INNESCO</text>
-        <text x={300} y={282} textAnchor="middle" fontSize="9" fill="#3c342c" letterSpacing="2">INIBITORE → BAT −</text>
+        <text x={300} y={66} textAnchor="middle" fontSize="9" fill="#3c342c" letterSpacing="2">{t("CELLA → INNESCO")}</text>
+        <text x={300} y={282} textAnchor="middle" fontSize="9" fill="#3c342c" letterSpacing="2">{t("INIBITORE → BAT −")}</text>
 
         {bomb.gates.keypad && !codeUnlocked && (
           <g>
             <path d={`M 516 262 Q 300 345 84 262`} fill="none" stroke="#6f6256" strokeWidth="1.5" strokeDasharray="5 5" />
-            <text x={300} y={320} textAnchor="middle" fontSize="10" fill="#a89884">relè del codice · chiuso</text>
+            <text x={300} y={320} textAnchor="middle" fontSize="10" fill="#a89884">{t("relè del codice · chiuso")}</text>
           </g>
         )}
         {bomb.gates.cap && !capDumped && (
           <g>
             <path d={`M 40 146 Q 44 100 84 74`} fill="none" stroke="#6f6256" strokeWidth="1.5" strokeDasharray="5 5" />
-            <text x={18} y={108} fontSize="10" fill="#a89884">vincolo</text>
+            <text x={18} y={108} fontSize="10" fill="#a89884">{t("vincolo")}</text>
           </g>
         )}
         {jumpers.map((j) => {
@@ -164,7 +163,7 @@ export function Notebook() {
               <g transform={`translate(${lx} ${ly + (wire.diode && !cut ? 15 : 4)})`}>
                 <rect x={-24} y={-8} width={48} height={12} fill="#14110f" stroke={CLASS[cls].tone} strokeWidth="0.75" />
                 <text textAnchor="middle" y={1.5} fontSize="8" letterSpacing="1" fill={CLASS[cls].tone}>
-                  {cut ? "TAGLIATO" : CLASS[cls].label}
+                  {cut ? t("TAGLIATO") : CLASS[cls].label}
                 </text>
               </g>
             </g>
@@ -196,18 +195,14 @@ export function Notebook() {
             {wireSeat(bomb, view, focused.id)}
           </p>
         ) : (
-          <p className="text-faint">
-            Lo schema si disegna da solo man mano che misuri. Passa su un tratto per rileggerne la misura e ritrovarlo sul banco.
-          </p>
+          <p className="text-faint">{t("Lo schema si disegna da solo man mano che misuri. Passa su un tratto per rileggerne la misura e ritrovarlo sul banco.")}</p>
         )}
         {unread.length > 0 && (
-          <p className="mt-1 flex flex-wrap items-center gap-1 text-faint">
-            Da misurare:
-            {unread.map((w) => (
+          <p className="mt-1 flex flex-wrap items-center gap-1 text-faint">{t("Da misurare:")}{unread.map((w) => (
               <button
                 key={w.id}
                 type="button"
-                title={`Filo ${colorName(w.color).toLowerCase()}`}
+                title={t("Filo {0}", colorName(w.color).toLowerCase())}
                 onMouseEnter={() => setHover(`w:${w.id}`)}
                 onMouseLeave={() => setHover(null)}
                 onClick={() => dispatch({ type: "select", id: w.id })}

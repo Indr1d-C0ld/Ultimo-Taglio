@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { terminalLabel } from "./palette";
 import type { Bomb, Wire } from "./types";
 
@@ -161,12 +162,12 @@ export function wireClass(bomb: Bomb, view: NetView, wireId: string): WireClass 
 export function wireSeat(bomb: Bomb, view: NetView, wireId: string): string {
   const wire = bomb.wires.find((w) => w.id === wireId);
   if (!wire) return "";
-  if (wire.open) return "Anima interrotta sotto l'isolante: non conduce in nessun verso. Tratto morto, fuori da ogni percorso.";
+  if (wire.open) return t("Anima interrotta sotto l'isolante: non conduce in nessun verso. Tratto morto, fuori da ogni percorso.");
   if (wire.a === "timer-clk" || wire.b === "timer-clk") {
-    return "Filo del quarzo: dà il passo al conto alla rovescia. Tagliarlo non ferma il timer, lo fa correre al doppio.";
+    return t("Filo del quarzo: dà il passo al conto alla rovescia. Tagliarlo non ferma il timer, lo fa correre al doppio.");
   }
   if (wire.a === "det-aux" || wire.b === "det-aux") {
-    return "Filo del gemello: sul morsetto TEST non c'è nessun collaudo, c'è un secondo conteggio nascosto sotto l'innesco. Finché questo filo è intero, aprire la linea ferma il display e sveglia l'altro.";
+    return t("Filo del gemello: sul morsetto TEST non c'è nessun collaudo, c'è un secondo conteggio nascosto sotto l'innesco. Finché questo filo è intero, aprire la linea ferma il display e sveglia l'altro.");
   }
   const present: NetView = { ...view, cutIds: view.cutIds.filter((id) => id !== wireId) };
   const edges = netEdges(bomb, present);
@@ -180,16 +181,16 @@ export function wireSeat(bomb: Bomb, view: NetView, wireId: string): string {
   const touches = (end: string) =>
     anchors.some((t) => end === t || !!directedPath(without, end, t) || !!directedPath(without, t, end));
   const spur = !live && !line && (touches(wire.a) || touches(wire.b));
-  const bead = wire.diode ? " Su questo tratto una perla lascia aperto il verso opposto." : "";
-  if (live) return `Sul percorso BAT + → INNESCO: segmento di trappola.${bead}`;
+  const bead = wire.diode ? t(" Su questo tratto una perla lascia aperto il verso opposto.") : "";
+  if (live) return t("Sul percorso BAT + → INNESCO: segmento di trappola.{0}", bead);
   if (timer) {
     const hot =
       bomb.gates.cap && !view.capDumped
-        ? " Il condensatore è ancora sulla cella: tagliarlo adesso scarica sull'innesco."
-        : " Il display si spegne, il tempo no.";
-    return `Fra cella e TIMER.${hot}${bead}`;
+        ? t(" Il condensatore è ancora sulla cella: tagliarlo adesso scarica sull'innesco.")
+        : t(" Il display si spegne, il tempo no.");
+    return t("Fra cella e TIMER.{0}{1}", hot, bead);
   }
-  if (cluster) return `Fra RX e CLUSTER. È l'onda dei lampeggi.${bead}`;
+  if (cluster) return t("Fra RX e CLUSTER. È l'onda dei lampeggi.{0}", bead);
   if (line) {
     const spare = directedPath(
       hard.filter((e) => e.id !== wire.id),
@@ -197,63 +198,63 @@ export function wireSeat(bomb: Bomb, view: NetView, wireId: string): string {
       "bat-neg",
     );
     const twin = spare
-      ? " C'è un secondo ramo in parallelo: aprire solo questo non basta."
-      : " È l'unica strada rimasta: aprirla è il taglio.";
-    return `Sulla linea INIBITORE → BAT −. Non sta sul percorso dell'innesco.${twin}${bead}`;
+      ? t(" C'è un secondo ramo in parallelo: aprire solo questo non basta.")
+      : t(" È l'unica strada rimasta: aprirla è il taglio.");
+    return t("Sulla linea INIBITORE → BAT −. Non sta sul percorso dell'innesco.{0}{1}", twin, bead);
   }
-  if (spur) return `Ramo cieco. È appeso a un percorso, ma la corrente non passa di qui.${bead}`;
-  return `Ritorno morto: fuori da cella, innesco, timer e cluster.${bead}`;
+  if (spur) return t("Ramo cieco. È appeso a un percorso, ma la corrente non passa di qui.{0}", bead);
+  return t("Ritorno morto: fuori da cella, innesco, timer e cluster.{0}", bead);
 }
 
 function relayClause(bomb: Bomb, view: NetView, wire: Wire | undefined): string {
   if (!bomb.gates.keypad || !wire || wire.open) return "";
   if (!edgeCarries(hardEdges(bomb, view), "det-inhibit", "bat-neg", wire.id)) return "";
-  if (!view.codeUnlocked) return " Relè del codice chiuso in parallelo alla linea: nessun taglio la apre finché non entra il codice.";
-  return " Relè del codice aperto: la linea passa solo dai fili.";
+  if (!view.codeUnlocked) return t(" Relè del codice chiuso in parallelo alla linea: nessun taglio la apre finché non entra il codice.");
+  return t(" Relè del codice aperto: la linea passa solo dai fili.");
 }
 
 function routePhrase(trail: Trail): string {
   const tags: string[] = [];
-  if (trail.edges.some((e) => e.kind === "relay")) tags.push("relè del codice");
-  if (trail.edges.some((e) => e.kind === "bond")) tags.push("vincolo del condensatore");
-  if (trail.edges.some((e) => e.kind === "jumper")) tags.push("ponticello");
-  const tag = tags.length ? `, con ${tags.join(" e ")}` : "";
+  if (trail.edges.some((e) => e.kind === "relay")) tags.push(t("relè del codice"));
+  if (trail.edges.some((e) => e.kind === "bond")) tags.push(t("vincolo del condensatore"));
+  if (trail.edges.some((e) => e.kind === "jumper")) tags.push(t("ponticello"));
+  const tag = tags.length ? t(", con {0}", tags.join(t(" e "))) : "";
   const one = trail.edges[0];
-  if (trail.edges.length === 1 && one?.kind === "wire") return "Tratto diretto.";
+  if (trail.edges.length === 1 && one?.kind === "wire") return t("Tratto diretto.");
   if (trail.edges.length === 1 && one?.kind === "bond") {
-    return "Vincolo interno: il condensatore sta sulla cella finché non scarica sul carico fittizio.";
+    return t("Vincolo interno: il condensatore sta sulla cella finché non scarica sul carico fittizio.");
   }
   if (trail.edges.length === 1 && one?.kind === "relay") {
-    return "Contatto del relè del codice: finché è chiuso tiene unita la linea, qualunque filo tagli.";
+    return t("Contatto del relè del codice: finché è chiuso tiene unita la linea, qualunque filo tagli.");
   }
   const via = trail.nodes.slice(1, -1).map((id) => terminalLabel(id));
-  const viaTxt = via.length ? ` via ${via.join(" · ")}` : "";
-  return `Continuità in ${trail.edges.length} passi${viaTxt}${tag}.`;
+  const viaTxt = via.length ? t(" via {0}", via.join(" · ")) : "";
+  return t("Continuità in {0} passi{1}{2}.", trail.edges.length, viaTxt, tag);
 }
 
 export function probeReading(bomb: Bomb, view: NetView, a: string, b: string): { text: string; wireId?: string } {
   const wire = directWire(bomb, view, a, b);
   if (wire?.open) {
-    return { text: `Aperto nei due versi, eppure il filo è intero. ${wireSeat(bomb, view, wire.id)}`, wireId: wire.id };
+    return { text: t("Aperto nei due versi, eppure il filo è intero. {0}", wireSeat(bomb, view, wire.id)), wireId: wire.id };
   }
   if (wire) {
     const aToB = conducts(wire, a, b);
     const bToA = conducts(wire, b, a);
     const sense =
       aToB && bToA
-        ? "Conduce nei due versi."
+        ? t("Conduce nei due versi.")
         : aToB
-          ? `Perla di senso: solo da ${terminalLabel(a)} verso ${terminalLabel(b)}.`
-          : `Perla di senso: solo da ${terminalLabel(b)} verso ${terminalLabel(a)}.`;
+          ? t("Perla di senso: solo da {0} verso {1}.", terminalLabel(a), terminalLabel(b))
+          : t("Perla di senso: solo da {0} verso {1}.", terminalLabel(b), terminalLabel(a));
     let loop = "";
     if (aToB !== bToA) {
       const edges = netEdges(bomb, view).filter((e) => e.id !== wire.id);
       const from = aToB ? b : a;
       const to = aToB ? a : b;
-      if (directedPath(edges, from, to)) loop = " Il verso opposto esiste solo facendo il giro, non su questa perla.";
+      if (directedPath(edges, from, to)) loop = t(" Il verso opposto esiste solo facendo il giro, non su questa perla.");
     }
     return {
-      text: `${sense} Tratto diretto. ${wireSeat(bomb, view, wire.id)}${loop}${relayClause(bomb, view, wire)}`,
+      text: t("{0} Tratto diretto. {1}{2}{3}", sense, wireSeat(bomb, view, wire.id), loop, relayClause(bomb, view, wire)),
       wireId: wire.id,
     };
   }
@@ -261,17 +262,17 @@ export function probeReading(bomb: Bomb, view: NetView, a: string, b: string): {
   const edges = netEdges(bomb, view);
   const fw = directedPath(edges, a, b);
   const bw = directedPath(edges, b, a);
-  if (!fw && !bw) return { text: "Circuito aperto nei due versi." };
+  if (!fw && !bw) return { text: t("Circuito aperto nei due versi.") };
   const trail = (fw ?? bw)!;
   const sense =
     fw && bw
-      ? "Conduce nei due versi."
+      ? t("Conduce nei due versi.")
       : fw
-        ? `Solo da ${terminalLabel(a)} verso ${terminalLabel(b)}.`
-        : `Solo da ${terminalLabel(b)} verso ${terminalLabel(a)}.`;
+        ? t("Solo da {0} verso {1}.", terminalLabel(a), terminalLabel(b))
+        : t("Solo da {0} verso {1}.", terminalLabel(b), terminalLabel(a));
   const isolated = trail.edges.length === 1 && trail.edges[0]?.kind === "wire";
   const seat = isolated
     ? wireSeat(bomb, view, trail.edges[0]!.id)
-    : "Non è un singolo tratto: sonda i due capi di un filo per sapere se la cella ci passa.";
+    : t("Non è un singolo tratto: sonda i due capi di un filo per sapere se la cella ci passa.");
   return { text: `${sense} ${routePhrase(trail)} ${seat}` };
 }

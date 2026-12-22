@@ -1,3 +1,4 @@
+import { lang, t } from "../i18n";
 import { Environment, Lightformer, OrbitControls, useProgress } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
@@ -177,11 +178,11 @@ function Dressing() {
   const share = total ? loaded / total : 0;
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center bg-bg" role="status">
-      <p className="font-display text-2xl tracking-widest text-fg">ALLESTIMENTO DEL SET</p>
+      <p className="font-display text-2xl tracking-widest text-fg">{t("ALLESTIMENTO DEL SET")}</p>
       <div className="mt-3 h-1 w-64 bg-surface">
         <div className="h-full bg-lcd transition-[width] duration-200" style={{ width: `${Math.round(share * 100)}%` }} />
       </div>
-      <p className="mt-2 text-xs text-muted">L'orologio parte quando l'ordigno è sul banco.</p>
+      <p className="mt-2 text-xs text-muted">{t("L'orologio parte quando l'ordigno è sul banco.")}</p>
     </div>
   );
 }
@@ -423,7 +424,7 @@ function Room() {
         <meshStandardMaterial color="#3a2c24" roughness={0.55} metalness={0.12} />
       </mesh>
       <Lamp />
-      <Slate />
+      <Slate key={lang()} />
     </group>
   );
 }
@@ -470,7 +471,7 @@ function Slate() {
       g.fillText("TAGLIO", 36, 190);
       g.fillStyle = "#ffb020";
       g.font = "28px sans-serif";
-      g.fillText("SCENA  ·  COPIONE", 40, 250);
+      g.fillText(t("SCENA  ·  COPIONE"), 40, 250);
     }
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;

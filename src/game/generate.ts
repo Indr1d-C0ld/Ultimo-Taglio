@@ -1,3 +1,4 @@
+import { localized, t } from "./i18n";
 import { edgeCarries, wireEdges } from "./circuit";
 import { terminalLabel, WIRE_COLORS, type WireColor } from "./palette";
 import { TUNING } from "./tuning";
@@ -18,7 +19,7 @@ import type {
 export const ARCHETYPES: Record<
   Archetype,
   { name: string; cover: string; blurb: string }
-> = {
+> = localized({
   valigetta: {
     name: "Valigetta del regista",
     cover: "coperchio",
@@ -34,16 +35,16 @@ export const ARCHETYPES: Record<
     cover: "vetro",
     blurb: "Pannello inclinato da sala macchine, costruito per essere inquadrato di tre quarti.",
   },
-};
+});
 
 /** Faces of the shell where the UV digit may be painted, as the prompter names them. */
-export const UV_SPOTS = [
+export const UV_SPOTS: string[] = localized([
   "sul fianco destro",
   "sul fianco sinistro",
   "sulla parete posteriore",
   "sul fondo, verso le chiusure",
   "sotto la base: va sollevata con il maneggio",
-] as const;
+]);
 /** The spot no camera angle reaches: only a hand under the shell shows it. */
 export const UV_UNDER = 4;
 /** Only the case is light enough to be lifted off the table; the capsule and the cabinet stay put. */
@@ -98,14 +99,14 @@ export function generateBomb(seed: string, difficulty: Difficulty): Bomb {
   const dial: [number, number, number] | null = gates.dial ? [escaCount, d0, d1] : null;
 
   const lies = shuffle(
-    ["TAGLIA IL ROSSO", "IL BLU DISINNESCA", "PRIMA IL NERO", "NON TOCCARE IL GIALLO", "SOLO IL VERDE"],
+    [t("TAGLIA IL ROSSO"), t("IL BLU DISINNESCA"), t("PRIMA IL NERO"), t("NON TOCCARE IL GIALLO"), t("SOLO IL VERDE")],
     rng,
   ).slice(0, 2);
 
   const plateLines = [
     ...lies,
-    gates.receiver ? "ANTENNA IN ASCOLTO" : `CIAK ${d2}`,
-    "IV = FILI − TRAPPOLE",
+    gates.receiver ? t("ANTENNA IN ASCOLTO") : t("CIAK {0}", d2),
+    t("IV = FILI − TRAPPOLE"),
   ];
 
   const seconds = TUNING[difficulty].seconds;
@@ -119,7 +120,7 @@ export function generateBomb(seed: string, difficulty: Difficulty): Bomb {
     seed,
     difficulty,
     archetype,
-    title: `Scena ${scene} — ${ARCHETYPES[archetype].name}`,
+    title: t("Scena {0} — {1}", scene, ARCHETYPES[archetype].name),
     cover: ARCHETYPES[archetype].cover,
     seconds,
     code,
@@ -137,6 +138,12 @@ export function generateBomb(seed: string, difficulty: Difficulty): Bomb {
     ledBlink: d1,
     plateLines,
   };
+}
+
+/** The same bomb with its names and plates written again, in the language now in force. */
+export function retitle(bomb: Bomb): Bomb {
+  const { title, cover, plateLines, modules, chassisTerminals } = generateBomb(bomb.seed, bomb.difficulty);
+  return { ...bomb, title, cover, plateLines, modules, chassisTerminals };
 }
 
 interface Draft {
@@ -327,7 +334,7 @@ function makeWires(diff: Difficulty, rng: Rng): Wire[] {
     return w;
   });
   if (!wires.some((w) => w.role === "trappola") || !wires.some((w) => w.role === "sicura")) {
-    throw new Error(`Topologia senza percorso d'innesco o senza linea d'inibitore (${diff}).`);
+    throw new Error(`No firing path, or no inhibitor line (${diff}).`);
   }
   return wires;
 }
@@ -349,36 +356,36 @@ function buildModules(gates: Gates, wires: Wire[]): Module[] {
   });
 
   const list: Module[] = [
-    mod("timer", "Timer LCD", [
+    mod("timer", t("Timer LCD"), [
       term("timer-vin", [-0.3, 0.2, 0.165]),
       ...(wires.some((w) => w.role === "quarzo") ? [term("timer-clk", [0.1, 0.2, 0.165])] : []),
     ]),
-    mod("harness", "Cablaggio di scena", harnessTerms),
-    mod("battery", "Cella di palco", [
+    mod("harness", t("Cablaggio di scena"), harnessTerms),
+    mod("battery", t("Cella di palco"), [
       term("bat-pos", [0.115, 0.22, -0.01]),
       term("bat-neg", [-0.115, 0.22, -0.01]),
     ]),
-    mod("detonator", "Innesco di scena", [
+    mod("detonator", t("Innesco di scena"), [
       term("det-in", [0.13, 0.06, 0.105]),
       term("det-inhibit", [-0.13, 0.06, 0.105]),
       ...(wires.some((w) => w.role === "gemello") ? [term("det-aux", [0, 0.06, 0.105])] : []),
     ]),
-    mod("leds", "Cluster lampeggi", [term("led-in", [0.285, 0.1, 0.062])]),
-    mod("keypad", "Tastierino di scena", []),
-    mod("plate", "Piatto inciso", []),
+    mod("leds", t("Cluster lampeggi"), [term("led-in", [0.285, 0.1, 0.062])]),
+    mod("keypad", t("Tastierino di scena"), []),
+    mod("plate", t("Piatto inciso"), []),
   ];
 
   if (gates.cap) {
     list.push(
-      mod("cap", "Condensatore di scena", [
+      mod("cap", t("Condensatore di scena"), [
         term("cap-hot", [-0.1, 0.045, 0.095]),
         term("cap-load", [0.16, 0.045, 0.095]),
       ]),
     );
   }
-  if (gates.tilt) list.push(mod("tilt", "Grano d'inclinazione", []));
-  if (gates.receiver) list.push(mod("receiver", "Ricevitore di copione", [term("rx-out", [0.13, 0.15, 0.07])]));
-  if (gates.dial) list.push(mod("dial", "Contatore B", []));
+  if (gates.tilt) list.push(mod("tilt", t("Grano d'inclinazione"), []));
+  if (gates.receiver) list.push(mod("receiver", t("Ricevitore di copione"), [term("rx-out", [0.13, 0.15, 0.07])]));
+  if (gates.dial) list.push(mod("dial", t("Contatore B"), []));
 
   return list;
 }

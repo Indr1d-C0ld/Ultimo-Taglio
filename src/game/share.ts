@@ -1,3 +1,4 @@
+import { locale, t } from "./i18n";
 import { MODIFIERS } from "./campaign";
 import { DIFFICULTY_COPY } from "./catalog";
 import { formatClock } from "./logic";
@@ -31,10 +32,10 @@ export function parseChallenge(search: string): Challenge | null {
 
 /** A finished take in four lines, to paste wherever: how it went, never how it was solved. */
 export function shareText(run: RunRecord, base: string): string {
-  const what = run.daily ? `Scena del giorno ${run.daily.split("-").reverse().join("/")}` : `Seme ${run.seed}`;
-  const end = run.outcome === "safe" ? `✂️ Disinnescato con ${formatClock(run.left)} sul display` : run.outcome === "boom" ? `💥 Fine rullo dopo ${formatClock(run.elapsed)}` : "🎬 Scena abbandonata";
-  const lines = [`ULTIMO TAGLIO · ${what} · ${DIFFICULTY_COPY[run.difficulty]!.label}`, end];
-  if (run.outcome === "safe") lines.push(`${GRADES[run.grade].label}${run.mode === "ripresa" ? ` · ${run.score.toLocaleString("it-IT")} punti` : " · prova generale"}`);
+  const what = run.daily ? t("Scena del giorno {0}", run.daily.split("-").reverse().join("/")) : t("Seme {0}", run.seed);
+  const end = run.outcome === "safe" ? t("✂️ Disinnescato con {0} sul display", formatClock(run.left)) : run.outcome === "boom" ? t("💥 Fine rullo dopo {0}", formatClock(run.elapsed)) : t("🎬 Scena abbandonata");
+  const lines = [t("ULTIMO TAGLIO · {0} · {1}", what, DIFFICULTY_COPY[run.difficulty]!.label), end];
+  if (run.outcome === "safe") lines.push(`${GRADES[run.grade].label}${run.mode === "ripresa" ? t(" · {0} punti", run.score.toLocaleString(locale())) : t(" · prova generale")}`);
   // A link of a long take runs on a clock of its own: the seed alone would not be the same scene.
   lines.push(run.chain ? base : challengeUrl(base, { seed: run.seed, difficulty: run.difficulty, mods: (run.mods ?? []) as Modifier[] }));
   return lines.join("\n");

@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -161,7 +162,7 @@ export function KeypadModule({ selected }: { selected: boolean }) {
           </group>
         );
       })}
-      <Face box={window} map={readout(unlocked ? "APERTO" : entry.padEnd(4, "·"))} glow={1.8} />
+      <Face box={window} map={readout(unlocked ? t("APERTO") : entry.padEnd(4, "·"))} glow={1.8} />
     </group>
   );
 }

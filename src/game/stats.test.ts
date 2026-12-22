@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "vitest";
-import { causeOf, initialState, reduce } from "./logic";
+import { initialState, reduce } from "./logic";
 import {
   activeProfile,
   addRun,
@@ -117,26 +117,6 @@ describe("scheda di scena", () => {
     expect(gradeOf(sloppy)).toBe("rifare");
     const total = (r: RunRecord) => scoreSheet(r).reduce((sum, l) => sum + l.points, 0);
     expect(total(sloppy)).toBeLessThan(total(clean));
-  });
-
-  test("ogni frase di fine scena ha una causa", () => {
-    const sentences = [
-      "Il tempo di scena è finito. Sipario.",
-      "Il ping ha spinto il ponte di scena fino a saturazione.",
-      "Il ping di copione ha mangiato l'ultimo secondo.",
-      "Il contatore secondario ha chiuso la scena.",
-      "Il ponticello ha chiuso l'innesco di scena. Taglio sbagliato di montaggio.",
-      "Il rosso stava sul percorso dalla cella all'innesco. Il colore non c'entra, il verso sì.",
-      "Il taglio sul senso ha bruciato gli ultimi secondi.",
-      "Alimentazione tagliata col condensatore carico: la scarica di scena finisce sull'innesco.",
-      "Il microswitch sotto il coperchio ha chiuso il contatto. Andava ponticellato prima.",
-      "Il grano di scena ha toccato il contatto. L'ordigno andava bloccato prima del maneggio.",
-      "Ponticello tolto a copertura aperta. Il microswitch chiude il contatto.",
-      "Il ponte di scena ha saturato. Il tubo chiude il copione da solo.",
-      "Hai forzato due volte la linea tenuta dal relè del codice. Il copione chiude.",
-      "Hai forzato la guardia due volte. L'innesco di scena chiude il piano.",
-    ];
-    for (const sentence of sentences) expect(causeOf(sentence), sentence).not.toBe("altro");
   });
 
   test("la scena del giorno ha un seme per data", () => {

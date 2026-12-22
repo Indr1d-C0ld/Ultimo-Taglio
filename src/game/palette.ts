@@ -1,4 +1,5 @@
-export const WIRE_COLORS = {
+import { localized, t } from "./i18n";
+export const WIRE_COLORS = localized({
   rosso: { name: "Rosso", hex: "#c4322a" },
   blu: { name: "Blu", hex: "#2f5f9e" },
   giallo: { name: "Giallo", hex: "#e2b43a" },
@@ -9,7 +10,7 @@ export const WIRE_COLORS = {
   viola: { name: "Viola", hex: "#7a4a93" },
   grigio: { name: "Grigio", hex: "#8d8880" },
   marrone: { name: "Marrone", hex: "#7a5340" },
-} as const;
+} as const, ["name"]);
 
 export type WireColor = keyof typeof WIRE_COLORS;
 
@@ -21,7 +22,7 @@ export function colorHex(id: string): string {
   return WIRE_COLORS[id as WireColor]?.hex ?? "#888888";
 }
 
-export const TERMINAL_LABELS: Record<string, string> = {
+export const TERMINAL_LABELS: Record<string, string> = localized({
   "det-in": "INNESCO",
   "det-inhibit": "INIBITORE",
   "det-aux": "TEST",
@@ -35,12 +36,12 @@ export const TERMINAL_LABELS: Record<string, string> = {
   "led-in": "CLUSTER",
   "sw-a": "SW-A",
   "sw-b": "SW-B",
-};
+});
 
 export function terminalLabel(id: string): string {
   if (TERMINAL_LABELS[id]) return TERMINAL_LABELS[id];
-  if (id.startsWith("h-l-")) return `BUS L${Number(id.slice(4)) + 1}`;
-  if (id.startsWith("h-r-")) return `BUS R${Number(id.slice(4)) + 1}`;
-  if (/^j\d+$/.test(id)) return `GIUNTO ${id.slice(1)}`;
+  if (id.startsWith("h-l-")) return t("BUS L{0}", Number(id.slice(4)) + 1);
+  if (id.startsWith("h-r-")) return t("BUS R{0}", Number(id.slice(4)) + 1);
+  if (/^j\d+$/.test(id)) return t("GIUNTO {0}", id.slice(1));
   return id;
 }

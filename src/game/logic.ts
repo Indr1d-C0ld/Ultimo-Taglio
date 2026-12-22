@@ -1,5 +1,6 @@
+import { localized, t } from "./i18n";
 import { cutsNeeded, lineClosed, probeReading, wireSeat, type NetView } from "./circuit";
-import { bruiseHealed, bruiseOf, bridgeRest, bridgeSentence, firingPath, stepBridge, BRIDGE_BRUISE } from "./detonator";
+import { bruiseHealed, bridgeRest, bridgeSentence, firingPath, stepBridge, BRIDGE_BRUISE, type Bruise } from "./detonator";
 import { generateBomb, UV_SPOTS } from "./generate";
 import { fitLine } from "./kit";
 import { BLUNT_CUT_COST, tuningFor } from "./tuning";
@@ -82,30 +83,8 @@ function note(s: RunState, text: string): RunState {
   return { ...s, notes: [...s.notes, text] };
 }
 
-function boom(s: RunState, reason: string): RunState {
-  return { ...say(s, reason, "bad"), phase: "boom", endReason: reason, endCause: causeOf(reason), listenLeft: 0 };
-}
-
-const CAUSES: [RegExp, EndCause][] = [
-  [/secondo conteggio/i, "gemello"],
-  [/tempo di scena è finito/i, "tempo"],
-  [/percorso dalla cella all'innesco/i, "trappola"],
-  [/microswitch/i, "microswitch"],
-  [/ping/i, "antenna"],
-  [/ponte di scena ha saturato/i, "ponte"],
-  [/ponticello ha chiuso/i, "ponticello"],
-  [/grano di scena/i, "grano"],
-  [/forzat/i, "forzatura"],
-  [/condensatore carico/i, "condensatore"],
-  [/contatore secondario/i, "contatore"],
-  [/taglio sul senso/i, "tempo"],
-  [/taglio a vuoto/i, "tempo"],
-  [/buona la prima/i, "regista"],
-];
-
-/** Files an ending sentence under a cause. Every sentence passed to boom() must match one. */
-export function causeOf(reason: string): EndCause {
-  return CAUSES.find(([pattern]) => pattern.test(reason))?.[1] ?? "altro";
+function boom(s: RunState, cause: EndCause, reason: string): RunState {
+  return { ...say(s, reason, "bad"), phase: "boom", endReason: reason, endCause: cause, listenLeft: 0 };
 }
 
 function bump(s: RunState, key: "probes" | "wrongCodes" | "decoyCuts" | "lineCuts"): RunState {
@@ -151,22 +130,22 @@ function describePair(s: RunState, a: string, b: string): { text: string; wireId
   if (pair.has("cap-hot") && pair.has("cap-load")) {
     return {
       text: s.capDumped
-        ? "Condensatore di scena inerte. Il carico fittizio ha già assorbito la scarica di copione."
-        : "Condensatore carico. Il morsetto CARICO FITTIZIO è l'unico ponticello sicuro: non passa dal percorso dell'innesco.",
+        ? t("Condensatore di scena inerte. Il carico fittizio ha già assorbito la scarica di copione.")
+        : t("Condensatore carico. Il morsetto CARICO FITTIZIO è l'unico ponticello sicuro: non passa dal percorso dell'innesco."),
     };
   }
   if (pair.has("cap-hot") && pair.has("bat-pos")) {
     return {
       text: s.capDumped
-        ? "Scaricato. COND + non è più vincolato alla cella."
-        : "Vincolo interno: COND + e BAT + sono lo stesso nodo finché non scarichi sul carico fittizio. Tagliare l'alimentazione adesso lascia la scarica sull'innesco.",
+        ? t("Scaricato. COND + non è più vincolato alla cella.")
+        : t("Vincolo interno: COND + e BAT + sono lo stesso nodo finché non scarichi sul carico fittizio. Tagliare l'alimentazione adesso lascia la scarica sull'innesco."),
     };
   }
   if (pair.has("sw-a") && pair.has("sw-b")) {
     return {
       text: s.pressureShunted
-        ? "Microswitch di copertura già tenuto aperto dal ponticello."
-        : "Microswitch del coperchio. Va ponticellato prima del cacciavite. Non è sul percorso dell'innesco.",
+        ? t("Microswitch di copertura già tenuto aperto dal ponticello.")
+        : t("Microswitch del coperchio. Va ponticellato prima del cacciavite. Non è sul percorso dell'innesco."),
     };
   }
   const reading = probeReading(bomb, viewOf(s), a, b);
@@ -175,23 +154,24 @@ function describePair(s: RunState, a: string, b: string): { text: string; wireId
       ? ` ${bridgeSentence(s.bridge, s.bridgeHot, !!(s.bomb?.gates.cap && !s.capDumped))}`
       : "";
   if (pair.has("cap-hot") && pair.has("det-in")) {
-    return { text: `Un ponticello diretto fra COND + e INNESCO chiude il copione. ${reading.text}${bridge}` };
+    return { text: t("Un ponticello diretto fra COND + e INNESCO chiude il copione. {0}{1}", reading.text, bridge) };
   }
   if (pair.has("bat-pos") && pair.has("det-in") && !reading.wireId) {
-    return { text: `${reading.text} Un ponticello diretto, invece, sarebbe l'innesco stesso.${bridge}` };
+    return { text: t("{0} Un ponticello diretto, invece, sarebbe l'innesco stesso.{1}", reading.text, bridge) };
   }
   if (pair.has("det-in") && pair.has("det-inhibit")) {
-    return { text: `I due morsetti del tubo non si parlano. L'inibitore non è il ritorno dell'innesco.${bridge}` };
+    return { text: t("I due morsetti del tubo non si parlano. L'inibitore non è il ritorno dell'innesco.{0}", bridge) };
   }
   return bridge ? { ...reading, text: `${reading.text}${bridge}` } : reading;
 }
 
-function guards(s: RunState): { ok: boolean; reason: string } {
+/** What still holds the line, if anything: `hold` for the rules, `reason` for the sentence. */
+function guards(s: RunState): { ok: boolean; hold: Bruise; reason: string } {
   const bomb = s.bomb!;
-  if (!s.lidOpen) return { ok: false, reason: `${bomb.cover} ancora ${shut(bomb)}` };
-  if (bomb.gates.cap && !s.capDumped) return { ok: false, reason: "condensatore di scena ancora carico" };
-  if (bomb.gates.keypad && !s.codeUnlocked) return { ok: false, reason: "sportello del codice ancora chiuso" };
-  return { ok: true, reason: "" };
+  if (!s.lidOpen) return { ok: false, hold: "other", reason: t("{0} ancora {1}", bomb.cover, shut(bomb)) };
+  if (bomb.gates.cap && !s.capDumped) return { ok: false, hold: "cap", reason: t("condensatore di scena ancora carico") };
+  if (bomb.gates.keypad && !s.codeUnlocked) return { ok: false, hold: "code", reason: t("sportello del codice ancora chiuso") };
+  return { ok: true, hold: "other", reason: "" };
 }
 
 function requirePlay(s: RunState): RunState | null {
@@ -210,7 +190,7 @@ export function reduce(state: RunState, action: Action): RunState {
 /** «Senza rete»: the director wants it right the first time, so the first slip ends the scene. */
 function oneTake(s: RunState): RunState {
   if (s.phase !== "play" || !s.mods.includes("senza-rete") || s.mistakes === 0) return s;
-  return boom(s, "Un errore, e il regista voleva buona la prima. Stop.");
+  return boom(s, "regista", t("Un errore, e il regista voleva buona la prima. Stop."));
 }
 
 function step(state: RunState, action: Action): RunState {
@@ -220,7 +200,7 @@ function step(state: RunState, action: Action): RunState {
     case "start":
       return start(action.seed, action.difficulty, action.mode, action.mods ?? [], action.campaign ?? null, action.chain ?? null);
     case "archive-denied":
-      return state.phase === "play" ? say(state, "Il copione è strappato: l'archivio resta chiuso fino a fine scena.", "warn") : state;
+      return state.phase === "play" ? say(state, t("Il copione è strappato: l'archivio resta chiuso fino a fine scena."), "warn") : state;
     case "tool":
       return { ...state, tool: action.tool, probeA: null, pendingJumper: null };
     case "select":
@@ -263,17 +243,17 @@ function start(seed: string, difficulty: Difficulty, mode: Mode, mods: Modifier[
   const made = generateBomb(clean, difficulty);
   const base = tuningFor(difficulty, mods).seconds;
   const bomb = { ...made, seconds: chain ? Math.round(base * chainClock(chain.index)) + chain.carry : base };
-  let s = say(initialState(), `${bomb.title}. Seme ${clean}. Il tempo ${mode === "prova" ? "è in prova generale." : "è in ripresa."}`, "info");
+  let s = say(initialState(), t("{0}. Seme {1}. Il tempo {2}", bomb.title, clean, mode === "prova" ? t("è in prova generale.") : t("è in ripresa.")), "info");
   if (chain) {
     s = say(
       s,
       chain.index === 0
-        ? "Piano sequenza: nessuno stacco. Un terzo del tempo che avanzi te lo porti nella scena dopo."
-        : `Piano sequenza, scena ${chain.index + 1}. ${chain.carry ? `Ti porti dietro ${chain.carry} secondi.` : "Dalla scena prima non ti porti niente."}`,
+        ? t("Piano sequenza: nessuno stacco. Un terzo del tempo che avanzi te lo porti nella scena dopo.")
+        : t("Piano sequenza, scena {0}. {1}", chain.index + 1, chain.carry ? t("Ti porti dietro {0} secondi.", chain.carry) : t("Dalla scena prima non ti porti niente.")),
       "info",
     );
   }
-  s = say(s, "I colori non hanno un significato fisso. Il multimetro legge il percorso: cella, giunti, perle, relè. Non il costume del filo.", "info");
+  s = say(s, t("I colori non hanno un significato fisso. Il multimetro legge il percorso: cella, giunti, perle, relè. Non il costume del filo."), "info");
   const broken = mods.includes("display-rotto");
   return {
     ...s,
@@ -296,13 +276,13 @@ function toggle(s: RunState, key: "uv" | "xray" | "exploded"): RunState {
   const next = !s[key];
   let n: RunState = { ...s, [key]: next };
   if (key === "uv" && next) {
-    n = say(n, "Lampada UV accesa. Da qualche parte sul guscio c'è una cifra che si vede solo così: giragli intorno.", "info");
+    n = say(n, t("Lampada UV accesa. Da qualche parte sul guscio c'è una cifra che si vede solo così: giragli intorno."), "info");
   } else if (key === "uv") {
-    n = say(n, "Lampada UV spenta.", "info");
+    n = say(n, t("Lampada UV spenta."), "info");
   } else if (key === "xray") {
-    n = say(n, next ? "Raggi di scena: il guscio diventa velo." : "Raggi spenti.", "info");
+    n = say(n, next ? t("Raggi di scena: il guscio diventa velo.") : t("Raggi spenti."), "info");
   } else if (key === "exploded") {
-    n = say(n, next ? "Vista esplosa. I moduli si scostano, l'assetto non cambia." : "Moduli richiusi.", "info");
+    n = say(n, next ? t("Vista esplosa. I moduli si scostano, l'assetto non cambia.") : t("Moduli richiusi."), "info");
   }
   return n;
 }
@@ -322,17 +302,17 @@ function advanceBridge(s: RunState, dt: number): RunState {
   const stepped = stepBridge(s.bridge, hot, rest, dt, s.mode === "prova");
   if (stepped.saturated) {
     return boom(
-      { ...s, bridge: 1, bridgeHot: true },
-      "Il ponte di scena ha saturato. Il tubo chiude il copione da solo.",
+      { ...s, bridge: 1, bridgeHot: true }, "ponte",
+      t("Il ponte di scena ha saturato. Il tubo chiude il copione da solo."),
     );
   }
   let n: RunState = { ...s, bridge: stepped.bridge, bridgeHot: hot, bridgeCause: cause };
   if (hot && !n.bridgeWarned && stepped.bridge >= 0.75) {
-    n = say(n, "Ponte oltre il settantacinque. Solo la guardia che l'ha ferito lo raffredda.", "warn");
+    n = say(n, t("Ponte oltre il settantacinque. Solo la guardia che l'ha ferito lo raffredda."), "warn");
     n = { ...n, bridgeWarned: true };
   }
   if (wasHot && !hot) {
-    n = say(n, "La guardia è a posto. Il ponte smette di salire e torna al minimo di copione.", "good");
+    n = say(n, t("La guardia è a posto. Il ponte smette di salire e torna al minimo di copione."), "good");
   }
   return n;
 }
@@ -365,8 +345,8 @@ function tick(s: RunState, dt: number): RunState {
     }
     if (twin <= 0) {
       return boom(
-        { ...n, twinLeft: 0, timeAcc: 0 },
-        "Il secondo conteggio è arrivato a zero. L'innesco aveva un gemello sul morsetto TEST, e nessuno gli ha tagliato il filo.",
+        { ...n, twinLeft: 0, timeAcc: 0 }, "gemello",
+        t("Il secondo conteggio è arrivato a zero. L'innesco aveva un gemello sul morsetto TEST, e nessuno gli ha tagliato il filo."),
       );
     }
     return { ...n, twinLeft: twin, timeAcc: acc };
@@ -382,12 +362,12 @@ function tick(s: RunState, dt: number): RunState {
   if (whole === 0) return { ...n, timeAcc: acc };
 
   left -= whole;
-  if (left <= 0) return boom({ ...n, secondsLeft: 0, timeAcc: 0 }, "Il tempo di scena è finito. Sipario.");
+  if (left <= 0) return boom({ ...n, secondsLeft: 0, timeAcc: 0 }, "tempo", t("Il tempo di scena è finito. Sipario."));
 
   n = { ...n, secondsLeft: left, timeAcc: acc };
 
   if (n.mode === "ripresa" && !n.warned30 && left <= 30) {
-    n = say({ ...n, warned30: true }, "Trenta secondi. Le mani pesano, il copione no.", "warn");
+    n = say({ ...n, warned30: true }, t("Trenta secondi. Le mani pesano, il copione no."), "warn");
   }
 
   const senso = bomb.wires.find((w) => w.role === "senso");
@@ -402,12 +382,12 @@ function tick(s: RunState, dt: number): RunState {
       n = say(
         { ...n, pingCount: due, secondsLeft: Math.max(0, left), bridge: n.bridgeHot ? n.bridge + hits * 0.12 : Math.min(0.48, n.bridge + hits * 0.08) },
         n.bridgeHot
-          ? "Ping radio di scena: l'antenna ruba secondi e spinge il ponte già in salita."
-          : "Ping radio di scena: l'antenna ruba secondi finché il codice non la zittisce.",
+          ? t("Ping radio di scena: l'antenna ruba secondi e spinge il ponte già in salita.")
+          : t("Ping radio di scena: l'antenna ruba secondi finché il codice non la zittisce."),
         "warn",
       );
-      if (n.bridge >= 1) return boom(n, "Il ping ha spinto il ponte di scena fino a saturazione.");
-      if (left <= 0) return boom(n, "Il ping di copione ha mangiato l'ultimo secondo.");
+      if (n.bridge >= 1) return boom(n, "antenna", t("Il ping ha spinto il ponte di scena fino a saturazione."));
+      if (left <= 0) return boom(n, "antenna", t("Il ping di copione ha mangiato l'ultimo secondo."));
     }
   }
 
@@ -415,10 +395,10 @@ function tick(s: RunState, dt: number): RunState {
     const penalized = n.secondsLeft - 25;
     n = say(
       { ...n, dialPenalty: true, secondsLeft: Math.max(0, penalized) },
-      "Il contatore B, ignorato, salta in avanti di venticinque secondi.",
+      t("Il contatore B, ignorato, salta in avanti di venticinque secondi."),
       "warn",
     );
-    if (penalized <= 0) return boom(n, "Il contatore secondario ha chiuso la scena.");
+    if (penalized <= 0) return boom(n, "contatore", t("Il contatore secondario ha chiuso la scena."));
   }
 
   return n;
@@ -432,7 +412,7 @@ function onTerminal(s: RunState, id: string): RunState {
   const bomb = s.bomb;
   let n: RunState = { ...s, selectedId: ownerOf(bomb, id) };
   if (interior(id) && !n.lidOpen) {
-    return say(n, `${cap(theCover(bomb))} copre i morsetti interni. Prima la chiusura, poi le mani.`, "warn");
+    return say(n, t("{0} copre i morsetti interni. Prima la chiusura, poi le mani.", cap(theCover(bomb))), "warn");
   }
   if (n.tool === "multimetro") return probe(n, id);
   if (n.tool === "ponticello") return jumper(n, id);
@@ -443,33 +423,33 @@ function onTerminal(s: RunState, id: string): RunState {
 
 function pullJumper(s: RunState, id: string): RunState {
   const hit = s.jumpers.find((j) => j.a === id || j.b === id);
-  if (!hit) return say(s, "Nessun coccodrillo su questo morsetto.", "info");
+  if (!hit) return say(s, t("Nessun coccodrillo su questo morsetto."), "info");
   const jumpers = s.jumpers.filter((j) => j !== hit);
   if (hit.kind === "pressure") {
     if (s.lidOpen) {
       return boom(
-        { ...s, jumpers },
-        "Ponticello tolto a copertura aperta. Il microswitch chiude il contatto.",
+        { ...s, jumpers }, "microswitch",
+        t("Ponticello tolto a copertura aperta. Il microswitch chiude il contatto."),
       );
     }
     return say(
       { ...s, jumpers, pressureShunted: false },
-      "Coccodrilli via dal microswitch. La chiusura è di nuovo armata.",
+      t("Coccodrilli via dal microswitch. La chiusura è di nuovo armata."),
       "warn",
     );
   }
   if (hit.kind === "cap") {
-    return say({ ...s, jumpers }, "Ponticello tolto. La scarica non rientra nel cilindro.", "info");
+    return say({ ...s, jumpers }, t("Ponticello tolto. La scarica non rientra nel cilindro."), "info");
   }
-  return say({ ...s, jumpers }, "Ponticello rimosso.", "info");
+  return say({ ...s, jumpers }, t("Ponticello rimosso."), "info");
 }
 
 function useCell(s: RunState): RunState {
-  if (!s.cellSpare) return say(s, "La pila di servizio è già sul banco. Non ce n'è un'altra.", "warn");
-  if (!s.displayDead) return say(s, "Il display è acceso. Tieni la pila per quando il vetro muore.", "info");
+  if (!s.cellSpare) return say(s, t("La pila di servizio è già sul banco. Non ce n'è un'altra."), "warn");
+  if (!s.displayDead) return say(s, t("Il display è acceso. Tieni la pila per quando il vetro muore."), "info");
   return say(
     { ...s, displayDead: false, cellSpare: false },
-    "Pila di servizio sul timer. Il vetro torna. Il filo dell'alimentazione resta tagliato.",
+    t("Pila di servizio sul timer. Il vetro torna. Il filo dell'alimentazione resta tagliato."),
     "good",
   );
 }
@@ -480,17 +460,17 @@ function onPart(s: RunState, id: string): RunState {
   if (n.tool === "pila" && (id === "battery" || id === "timer")) return useCell(n);
   if (n.tool === "brugola" && id === "tilt") return onTilt(n);
   if (n.tool === "stetoscopio" && (id === "leds" || id === "receiver")) return onListen(n);
-  if (id === "leds") return n.tool === "occhio" || n.tool === "maneggio" ? n : say(n, "Cluster: nessun attrezzo. I lampi si contano a occhio.", "info");
+  if (id === "leds") return n.tool === "occhio" || n.tool === "maneggio" ? n : say(n, t("Cluster: nessun attrezzo. I lampi si contano a occhio."), "info");
   if (n.tool === "cacciavite" && id === "tilt") {
-    return say(n, "La vite del grano è una brugola. Il cacciavite delle chiusure non entra.", "warn");
+    return say(n, t("La vite del grano è una brugola. Il cacciavite delle chiusure non entra."), "warn");
   }
   if (n.tool === "occhio" || n.tool === "maneggio") return n;
   return say(n, fitLine(n.bomb, id), "info");
 }
 
 function probe(s: RunState, id: string): RunState {
-  if (!s.probeA) return say({ ...s, probeA: id }, `Sonda A su ${terminalLabel(id)}.`, "info");
-  if (s.probeA === id) return say({ ...s, probeA: null }, "Sonda ritirata.", "info");
+  if (!s.probeA) return say({ ...s, probeA: id }, t("Sonda A su {0}.", terminalLabel(id)), "info");
+  if (s.probeA === id) return say({ ...s, probeA: null }, t("Sonda ritirata."), "info");
   const reading = describePair(s, s.probeA, id);
   let n: RunState = bump({ ...s, probeA: null }, "probes");
   n = say(n, `${terminalLabel(s.probeA)} ↔ ${terminalLabel(id)} — ${reading.text}`, reading.wireId ? "good" : "info");
@@ -502,28 +482,28 @@ function probe(s: RunState, id: string): RunState {
 }
 
 function jumper(s: RunState, id: string): RunState {
-  if (!s.pendingJumper) return say({ ...s, pendingJumper: id }, `Primo capo su ${terminalLabel(id)}.`, "info");
+  if (!s.pendingJumper) return say({ ...s, pendingJumper: id }, t("Primo capo su {0}.", terminalLabel(id)), "info");
   const a = s.pendingJumper;
   const b = id;
-  if (a === b) return say({ ...s, pendingJumper: null }, "Ponticello annullato.", "info");
+  if (a === b) return say({ ...s, pendingJumper: null }, t("Ponticello annullato."), "info");
   const pair = new Set([a, b]);
   let n: RunState = { ...s, pendingJumper: null };
 
   if (pair.has("sw-a") && pair.has("sw-b")) {
-    if (n.pressureShunted) return say(n, "Il microswitch è già in sicura.", "info");
+    if (n.pressureShunted) return say(n, t("Il microswitch è già in sicura."), "info");
     n = { ...n, pressureShunted: true, jumpers: [...n.jumpers, { a, b, kind: "pressure" }] };
-    return say(n, "Ponticello sul microswitch. Il cacciavite adesso può aprire.", "good");
+    return say(n, t("Ponticello sul microswitch. Il cacciavite adesso può aprire."), "good");
   }
   if (pair.has("cap-hot") && pair.has("cap-load")) {
-    if (!n.bomb?.gates.cap) return say(n, "Qui non c'è un condensatore di scena.", "warn");
-    if (n.capDumped) return say(n, "Scarica già avvenuta.", "info");
+    if (!n.bomb?.gates.cap) return say(n, t("Qui non c'è un condensatore di scena."), "warn");
+    if (n.capDumped) return say(n, t("Scarica già avvenuta."), "info");
     n = { ...n, capDumped: true, jumpers: [...n.jumpers, { a, b, kind: "cap" }] };
-    return say(n, "Il condensatore di scena scarica sul carico fittizio. Un clic da studio, niente altro.", "good");
+    return say(n, t("Il condensatore di scena scarica sul carico fittizio. Un clic da studio, niente altro."), "good");
   }
   if ((pair.has("cap-hot") && pair.has("det-in")) || (pair.has("bat-pos") && pair.has("det-in"))) {
-    return boom(n, "Il ponticello ha chiuso l'innesco di scena. Taglio sbagliato di montaggio.");
+    return boom(n, "ponticello", t("Il ponticello ha chiuso l'innesco di scena. Taglio sbagliato di montaggio."));
   }
-  return say({ ...n, mistakes: n.mistakes + 1 }, "Ponticello senza effetto. Quei due morsetti non formano una guardia.", "warn");
+  return say({ ...n, mistakes: n.mistakes + 1 }, t("Ponticello senza effetto. Quei due morsetti non formano una guardia."), "warn");
 }
 
 function onWire(s: RunState, id: string): RunState {
@@ -534,52 +514,52 @@ function onWire(s: RunState, id: string): RunState {
   let n: RunState = { ...s, selectedId: id };
   if (!live(s)) return n;
   if (n.tool === "nastro") {
-    if (!n.lidOpen) return say(n, `Non raggiungi i fili con ${theCover(bomb)} ${shut(bomb)}.`, "warn");
+    if (!n.lidOpen) return say(n, t("Non raggiungi i fili con {0} {1}.", theCover(bomb), shut(bomb)), "warn");
     const on = n.markedIds.includes(id);
     const markedIds = on ? n.markedIds.filter((item) => item !== id) : [...n.markedIds, id];
     return say(
       { ...n, markedIds },
-      on ? `Nastro tolto dal ${colorName(wire.color).toLowerCase()}.` : `Nastro giallo sul ${colorName(wire.color).toLowerCase()}. Il circuito non cambia.`,
+      on ? t("Nastro tolto dal {0}.", colorName(wire.color).toLowerCase()) : t("Nastro giallo sul {0}. Il circuito non cambia.", colorName(wire.color).toLowerCase()),
       "info",
     );
   }
-  if (n.tool === "pinzette") return say(n, "Le pinzette staccano i coccodrilli, non i fili.", "info");
+  if (n.tool === "pinzette") return say(n, t("Le pinzette staccano i coccodrilli, non i fili."), "info");
   if (n.tool !== "tronchese") {
     if (n.tool === "occhio") return n;
     const ends = n.knownWireIds.includes(id)
-      ? `da ${terminalLabel(wire.a)} a ${terminalLabel(wire.b)}`
-      : "capi non ancora misurati";
-    return say(n, `${colorName(wire.color)}, ${ends}. Impugna la tronchese per tagliare.`, "info");
+      ? t("da {0} a {1}", terminalLabel(wire.a), terminalLabel(wire.b))
+      : t("capi non ancora misurati");
+    return say(n, t("{0}, {1}. Impugna la tronchese per tagliare.", colorName(wire.color), ends), "info");
   }
-  if (!n.lidOpen) return say(n, `Non raggiungi i fili con ${theCover(bomb)} ${shut(bomb)}.`, "warn");
-  if (n.cutIds.includes(id)) return say(n, "Questo tratto è già tagliato.", "info");
+  if (!n.lidOpen) return say(n, t("Non raggiungi i fili con {0} {1}.", theCover(bomb), shut(bomb)), "warn");
+  if (n.cutIds.includes(id)) return say(n, t("Questo tratto è già tagliato."), "info");
 
   if (wire.role === "trappola") {
-    return boom(n, `Il ${colorName(wire.color).toLowerCase()} stava sul percorso dalla cella all'innesco. Il colore non c'entra, il verso sì.`);
+    return boom(n, "trappola", t("Il {0} stava sul percorso dalla cella all'innesco. Il colore non c'entra, il verso sì.", colorName(wire.color).toLowerCase()));
   }
   if (wire.role === "esca") {
     n = bump({ ...n, cutIds: [...n.cutIds, id], knownWireIds: know(n, id) }, "decoyCuts");
     if (n.mods.includes("tronchese-spuntata") && n.mode === "ripresa") {
       n = { ...n, secondsLeft: Math.max(0, n.secondsLeft - BLUNT_CUT_COST) };
-      if (n.secondsLeft <= 0) return boom(n, "Un taglio a vuoto con la tronchese spuntata ha bruciato gli ultimi secondi.");
-      return say(n, `${colorName(wire.color)} tagliato a fatica: la tronchese spuntata si mangia ${BLUNT_CUT_COST} secondi. ${wireSeat(bomb, viewOf(n), id)}`, "warn");
+      if (n.secondsLeft <= 0) return boom(n, "tempo", t("Un taglio a vuoto con la tronchese spuntata ha bruciato gli ultimi secondi."));
+      return say(n, t("{0} tagliato a fatica: la tronchese spuntata si mangia {1} secondi. {2}", colorName(wire.color), BLUNT_CUT_COST, wireSeat(bomb, viewOf(n), id)), "warn");
     }
-    return say(n, `${colorName(wire.color)} tagliato. ${wireSeat(bomb, viewOf(n), id)}`, "info");
+    return say(n, t("{0} tagliato. {1}", colorName(wire.color), wireSeat(bomb, viewOf(n), id)), "info");
   }
   if (wire.role === "quarzo") {
     n = { ...n, cutIds: [...n.cutIds, id], knownWireIds: know(n, id), rush: true, mistakes: n.mistakes + 1 };
-    return say(n, "Hai tagliato il quarzo. Il timer non si ferma: perde il passo e il conto corre al doppio.", "bad");
+    return say(n, t("Hai tagliato il quarzo. Il timer non si ferma: perde il passo e il conto corre al doppio."), "bad");
   }
   if (wire.role === "gemello") {
     n = { ...n, cutIds: [...n.cutIds, id], knownWireIds: know(n, id) };
     if (n.twinLeft === null) {
-      return say(n, "Filo del TEST tagliato. Sotto l'innesco un secondo conteggio, che nessuno aveva annunciato, resta senza corrente.", "good");
+      return say(n, t("Filo del TEST tagliato. Sotto l'innesco un secondo conteggio, che nessuno aveva annunciato, resta senza corrente."), "good");
     }
     const twin = n.twinLeft;
     n = { ...n, phase: "safe", endCause: "disinnesco" };
     return {
-      ...say(n, "Il gemello si ferma. Adesso sì: l'innesco di scena resta muto.", "good"),
-      endReason: `Gemello fermato a ${twin} ${twin === 1 ? "secondo" : "secondi"} dallo zero, con ${formatClock(n.secondsLeft)} fermi sul display.`,
+      ...say(n, t("Il gemello si ferma. Adesso sì: l'innesco di scena resta muto."), "good"),
+      endReason: t("Gemello fermato a {0} {1} dallo zero, con {2} fermi sul display.", twin, twin === 1 ? t("secondo") : t("secondi"), formatClock(n.secondsLeft)),
     };
   }
   if (wire.role === "senso") {
@@ -589,28 +569,28 @@ function onWire(s: RunState, id: string): RunState {
       ledsBlind: true,
       secondsLeft: n.mode === "ripresa" ? Math.max(0, n.secondsLeft - 12) : n.secondsLeft,
     };
-    n = say(n, "Onda di scena interrotta. Il cluster si spegne: se non avevi contato i lampi, la seconda cifra non si legge più.", "warn");
-    if (n.secondsLeft <= 0) return boom(n, "Il taglio sul senso ha bruciato gli ultimi secondi.");
+    n = say(n, t("Onda di scena interrotta. Il cluster si spegne: se non avevi contato i lampi, la seconda cifra non si legge più."), "warn");
+    if (n.secondsLeft <= 0) return boom(n, "tempo", t("Il taglio sul senso ha bruciato gli ultimi secondi."));
     return n;
   }
   if (wire.role === "alimentazione") {
     if (bomb.gates.cap && !n.capDumped) {
-      return boom(n, "Alimentazione tagliata col condensatore carico: la scarica di scena finisce sull'innesco.");
+      return boom(n, "condensatore", t("Alimentazione tagliata col condensatore carico: la scarica di scena finisce sull'innesco."));
     }
     n = { ...n, cutIds: [...n.cutIds, id], displayDead: true };
-    return say(n, "Il display LCD si spegne. Il tempo di scena, dietro, continua.", "warn");
+    return say(n, t("Il display LCD si spegne. Il tempo di scena, dietro, continua."), "warn");
   }
 
   const g = guards(n);
   if (!g.ok) {
     const nick = n.forceNicks + 1;
-    const relayHeld = bomb.gates.keypad && !n.codeUnlocked && g.reason.startsWith("sportello");
+    const relayHeld = bomb.gates.keypad && !n.codeUnlocked && g.hold === "code";
     if (nick >= 2) {
       return boom(
-        { ...n, forceNicks: nick },
+        { ...n, forceNicks: nick }, "forzatura",
         relayHeld
-          ? "Hai forzato due volte la linea tenuta dal relè del codice. Il copione chiude."
-          : "Hai forzato la guardia due volte. L'innesco di scena chiude il piano.",
+          ? t("Hai forzato due volte la linea tenuta dal relè del codice. Il copione chiude.")
+          : t("Hai forzato la guardia due volte. L'innesco di scena chiude il piano."),
       );
     }
     n = {
@@ -619,14 +599,14 @@ function onWire(s: RunState, id: string): RunState {
       mistakes: n.mistakes + 1,
       secondsLeft: n.mode === "ripresa" ? Math.max(1, n.secondsLeft - 8) : n.secondsLeft,
       bridgeHot: true,
-      bridgeCause: bruiseOf(g.reason),
+      bridgeCause: g.hold,
       bridge: Math.max(n.bridge, BRIDGE_BRUISE),
     };
     return say(
       n,
       relayHeld
-        ? "Il relè del codice è chiuso in parallelo. La tronchese non apre la linea, e il ponte di scena parte: circa nove secondi."
-        : `La tronchese non morde: ${g.reason}. Il ponte parte. Circa nove secondi, poi satura. Un secondo tentativo chiude subito.`,
+        ? t("Il relè del codice è chiuso in parallelo. La tronchese non apre la linea, e il ponte di scena parte: circa nove secondi.")
+        : t("La tronchese non morde: {0}. Il ponte parte. Circa nove secondi, poi satura. Un secondo tentativo chiude subito.", g.reason),
       "warn",
     );
   }
@@ -635,11 +615,11 @@ function onWire(s: RunState, id: string): RunState {
   if (lineClosed(bomb, viewOf(n))) {
     return say(
       n,
-      `${colorName(wire.color)} aperto, ma l'INIBITORE vede ancora BAT − da un altro ramo. La linea resta chiusa.`,
+      t("{0} aperto, ma l'INIBITORE vede ancora BAT − da un altro ramo. La linea resta chiusa.", colorName(wire.color)),
       "warn",
     );
   }
-  if (n.twinLeft !== null) return say(n, "La linea è già aperta. Non è lei che sta contando.", "warn");
+  if (n.twinLeft !== null) return say(n, t("La linea è già aperta. Non è lei che sta contando."), "warn");
   const twinWire = bomb.wires.find((w) => w.role === "gemello");
   if (bomb.twin !== null && twinWire && !n.cutIds.includes(twinWire.id)) {
     // Waking the twin is a slip: the scene can still be saved, but not as a clean take.
@@ -647,16 +627,16 @@ function onWire(s: RunState, id: string): RunState {
     return say(
       n,
       n.mode === "ripresa"
-        ? `Inibitore aperto. Il display si ferma. Poi, sotto l'innesco, qualcosa ricomincia a contare: ${bomb.twin} secondi. C'è un altro filo.`
-        : "Inibitore aperto. Il display si ferma. Poi, sotto l'innesco, si accende un secondo conteggio: in prova resta fermo, ma c'è un altro filo da trovare.",
+        ? t("Inibitore aperto. Il display si ferma. Poi, sotto l'innesco, qualcosa ricomincia a contare: {0} secondi. C'è un altro filo.", bomb.twin)
+        : t("Inibitore aperto. Il display si ferma. Poi, sotto l'innesco, si accende un secondo conteggio: in prova resta fermo, ma c'è un altro filo da trovare."),
       "bad",
     );
   }
   n = { ...n, phase: "safe", endCause: "disinnesco", bridge: 0, bridgeHot: false, bridgeCause: null };
   const left = n.secondsLeft;
   return {
-    ...say(n, "Inibitore aperto. L'innesco di scena resta muto. Il timer si ferma.", "good"),
-    endReason: `Disinnescato con ${formatClock(left)} ancora sul display.`,
+    ...say(n, t("Inibitore aperto. L'innesco di scena resta muto. Il timer si ferma."), "good"),
+    endReason: t("Disinnescato con {0} ancora sul display.", formatClock(left)),
   };
 }
 
@@ -666,51 +646,51 @@ function know(s: RunState, id: string): string[] {
 
 /** Lid and glass are masculine, the canopy is not: every sentence about the cover goes through here. */
 const canopy = (b: Bomb) => b.archetype === "cilindro";
-const theCover = (b: Bomb) => `${canopy(b) ? "la" : "il"} ${b.cover}`;
-const ajar = (b: Bomb) => (canopy(b) ? "aperta" : "aperto");
-const shut = (b: Bomb) => (canopy(b) ? "chiusa" : "chiuso");
+const theCover = (b: Bomb) => (canopy(b) ? t("la {0}", b.cover) : t("il {0}", b.cover));
+const ajar = (b: Bomb) => (canopy(b) ? t("aperta") : t("aperto"));
+const shut = (b: Bomb) => (canopy(b) ? t("chiusa") : t("chiuso"));
 
 function onLatch(s: RunState): RunState {
   if (!live(s) || !s.bomb) return { ...s, selectedId: "latch" };
   const bomb = s.bomb;
   let n: RunState = { ...s, selectedId: "latch" };
-  if (n.tool === "brugola") return say(n, "La brugola è per la vite del grano, non per le chiusure.", "info");
-  if (n.tool !== "cacciavite") return say(n, "Le chiusure vogliono il cacciavite, non le mani nude.", "info");
-  if (n.lidOpen) return say(n, `${cap(theCover(bomb))} è già ${ajar(bomb)}.`, "info");
+  if (n.tool === "brugola") return say(n, t("La brugola è per la vite del grano, non per le chiusure."), "info");
+  if (n.tool !== "cacciavite") return say(n, t("Le chiusure vogliono il cacciavite, non le mani nude."), "info");
+  if (n.lidOpen) return say(n, t("{0} è già {1}.", cap(theCover(bomb)), ajar(bomb)), "info");
   if (bomb.gates.pressure && !n.pressureShunted) {
-    return boom(n, `Il microswitch sotto ${theCover(bomb)} ha chiuso il contatto. Andava ponticellato prima.`);
+    return boom(n, "microswitch", t("Il microswitch sotto {0} ha chiuso il contatto. Andava ponticellato prima.", theCover(bomb)));
   }
   n = { ...n, lidOpen: true };
-  return say(n, `${cap(bomb.cover)} ${ajar(bomb)}. I moduli di scena sono raggiungibili.`, "good");
+  return say(n, t("{0} {1}. I moduli di scena sono raggiungibili.", cap(bomb.cover), ajar(bomb)), "good");
 }
 
 function onTilt(s: RunState): RunState {
   if (!live(s) || !s.bomb) return { ...s, selectedId: "tilt" };
   const bomb = s.bomb;
   let n: RunState = { ...s, selectedId: "tilt" };
-  if (!bomb.gates.tilt) return say(n, "In questa scena non c'è un grano d'inclinazione.", "info");
-  if (!n.lidOpen) return say(n, "La vite di blocco è sotto la copertura.", "warn");
-  if (n.tool === "cacciavite") return say(n, "La vite del grano è una brugola. Il cacciavite delle chiusure non entra.", "warn");
-  if (n.tool !== "brugola") return say(n, "La vite di blocco vuole la brugola.", "info");
-  if (n.tiltLocked) return say(n, "Assetto già bloccato. Puoi maneggiare l'ordigno.", "info");
-  return say({ ...n, tiltLocked: true }, "Vite di blocco serrata. Il grano non chiude più il contatto.", "good");
+  if (!bomb.gates.tilt) return say(n, t("In questa scena non c'è un grano d'inclinazione."), "info");
+  if (!n.lidOpen) return say(n, t("La vite di blocco è sotto la copertura."), "warn");
+  if (n.tool === "cacciavite") return say(n, t("La vite del grano è una brugola. Il cacciavite delle chiusure non entra."), "warn");
+  if (n.tool !== "brugola") return say(n, t("La vite di blocco vuole la brugola."), "info");
+  if (n.tiltLocked) return say(n, t("Assetto già bloccato. Puoi maneggiare l'ordigno."), "info");
+  return say({ ...n, tiltLocked: true }, t("Vite di blocco serrata. Il grano non chiude più il contatto."), "good");
 }
 
 function onKeypad(s: RunState, key: string): RunState {
   if (!live(s) || !s.bomb?.gates.keypad) return s;
-  if (key === "C") return say({ ...s, keypad: "" }, "Tastierino azzerato.", "info");
+  if (key === "C") return say({ ...s, keypad: "" }, t("Tastierino azzerato."), "info");
   if (key === "OK") {
-    if (s.keypad.length !== 4) return say(s, "Servono quattro cifre.", "warn");
+    if (s.keypad.length !== 4) return say(s, t("Servono quattro cifre."), "warn");
     if (s.keypad === s.bomb.code) {
       let n: RunState = { ...s, codeUnlocked: true, keypad: "" };
-      n = say(n, "Codice accettato. Lo sportello sulla linea di scena si ritrae.", "good");
-      if (s.bomb.gates.receiver) n = say(n, "L'antenna smette di rubare secondi.", "info");
+      n = say(n, t("Codice accettato. Lo sportello sulla linea di scena si ritrae."), "good");
+      if (s.bomb.gates.receiver) n = say(n, t("L'antenna smette di rubare secondi."), "info");
       return n;
     }
     const left = s.mode === "ripresa" ? Math.max(1, s.secondsLeft - 10) : s.secondsLeft;
     return say(
       bump({ ...s, keypad: "", mistakes: s.mistakes + 1, secondsLeft: left }, "wrongCodes"),
-      "Codice rifiutato. Il copione non perdona a orecchio.",
+      t("Codice rifiutato. Il copione non perdona a orecchio."),
       "warn",
     );
   }
@@ -721,12 +701,12 @@ function onKeypad(s: RunState, key: string): RunState {
 
 function onDial(s: RunState, index: 0 | 1 | 2, dir: 1 | -1): RunState {
   if (!live(s) || !s.bomb?.dial) return s;
-  if (!s.lidOpen) return say(s, "Il contatore B è sotto la copertura.", "warn");
+  if (!s.lidOpen) return say(s, t("Il contatore B è sotto la copertura."), "warn");
   const digits: [number, number, number] = [...s.dialDigits];
   digits[index] = (digits[index] + dir + 10) % 10;
   const matched = digits.every((d, i) => d === s.bomb!.dial![i]);
   let n: RunState = { ...s, dialDigits: digits, dialMatched: matched };
-  if (matched && !s.dialMatched) n = say(n, "Contatore B allineato. Il salto di tempo non arriverà.", "good");
+  if (matched && !s.dialMatched) n = say(n, t("Contatore B allineato. Il salto di tempo non arriverà."), "good");
   return n;
 }
 
@@ -740,7 +720,7 @@ function onRotate(s: RunState, dx: number, dz: number): RunState {
   if (!s.bomb.gates.tilt || s.tiltLocked) return n;
   const mag = Math.hypot(x, z);
   if (mag > TILT_LIMIT) {
-    return boom(n, "Il grano di scena ha toccato il contatto. L'ordigno andava bloccato prima del maneggio.");
+    return boom(n, "grano", t("Il grano di scena ha toccato il contatto. L'ordigno andava bloccato prima del maneggio."));
   }
   return n;
 }
@@ -757,49 +737,49 @@ export function beatCycle(beats: number): number {
 
 function onListen(s: RunState): RunState {
   if (!live(s) || !s.bomb) return s;
-  if (s.selectedId === "leds") return say(s, "Il cluster non si ascolta: i lampi si contano a occhio, da vicino.", "info");
-  if (s.tool !== "stetoscopio") return say(s, "Serve lo stetoscopio di scena. L'orecchio nudo non tiene il tempo del battito.", "warn");
+  if (s.selectedId === "leds") return say(s, t("Il cluster non si ascolta: i lampi si contano a occhio, da vicino."), "info");
+  if (s.tool !== "stetoscopio") return say(s, t("Serve lo stetoscopio di scena. L'orecchio nudo non tiene il tempo del battito."), "warn");
   if (s.listenLeft > 0) return s;
   if (s.selectedId === "receiver") {
-    if (!s.bomb.gates.receiver) return say(s, "Nessuna antenna in questa scena.", "warn");
+    if (!s.bomb.gates.receiver) return say(s, t("Nessuna antenna in questa scena."), "warn");
     return say(
       { ...s, listenLeft: listenSpan(s.bomb), listenKind: "receiver" },
-      "Stetoscopio sull'antenna. Conta i battiti fra una pausa e l'altra: passano due volte.",
+      t("Stetoscopio sull'antenna. Conta i battiti fra una pausa e l'altra: passano due volte."),
       "info",
     );
   }
-  return say(s, "Lo stetoscopio va sul ricevitore.", "info");
+  return say(s, t("Lo stetoscopio va sul ricevitore."), "info");
 }
 
 function finishListen(s: RunState): RunState {
   const n: RunState = { ...s, listenLeft: 0, listenKind: null };
-  return s.listenKind === "receiver" ? say(n, "Stetoscopio via. Se hai perso il conto, riascolta.", "info") : n;
+  return s.listenKind === "receiver" ? say(n, t("Stetoscopio via. Se hai perso il conto, riascolta."), "info") : n;
 }
 
 function onHint(s: RunState): RunState {
   if (!live(s) || !s.bomb) return s;
-  if (s.mods.includes("suggeritore-muto")) return say(s, "In questa scena il suggeritore non c'è. Te la cavi da solo.", "warn");
-  if (s.hintsUsed >= 4) return say(s, "Il suggeritore ha finito le battute.", "warn");
+  if (s.mods.includes("suggeritore-muto")) return say(s, t("In questa scena il suggeritore non c'è. Te la cavi da solo."), "warn");
+  if (s.hintsUsed >= 4) return say(s, t("Il suggeritore ha finito le battute."), "warn");
   const { text, gives } = hintFor(s);
   let n: RunState = { ...s, hintsUsed: s.hintsUsed + 1 };
   if (gives) n = { ...n, decoded: { ...n.decoded, [gives]: true } };
   if (n.mode === "ripresa" && !n.mods.includes("suggeritore-gratis")) {
     n = { ...n, secondsLeft: Math.max(1, n.secondsLeft - 18) };
   }
-  n = note(n, `Suggerimento: ${text}`);
+  n = note(n, t("Suggerimento: {0}", text));
   return say(n, text, "warn");
 }
 
 /** Seconds of airtime one question costs in a take. */
 export const RADIO_COST = 8;
 
-export const RADIO_ASKS: { id: RadioAsk; label: string }[] = [
+export const RADIO_ASKS: { id: RadioAsk; label: string }[] = localized([
   { id: "trappole", label: "Quante trappole?" },
   { id: "tagli", label: "Quanti tagli sulla linea?" },
   { id: "gemello", label: "C'è un secondo timer?" },
   { id: "rotti", label: "Fili rotti sotto la guaina?" },
   { id: "uv", label: "Dove punto la UV?" },
-];
+], ["label"]);
 
 /** The receiver is listening: any transmission near it, the accomplice's included, sets it off. */
 export function antennaLive(s: RunState): boolean {
@@ -822,84 +802,84 @@ export function radioAnswer(b: Bomb, ask: RadioAsk): string {
     case "trappole": {
       const n = b.wires.filter((w) => w.role === "trappola").length;
       return n === 1
-        ? "Dallo schema, fra la cella e l'innesco c'è un tratto solo. Una trappola: trovala e non toccarla."
-        : `Dallo schema conto ${n} tratti fra la cella e l'innesco. ${cap(numero(n))} trappole: nessuna va toccata.`;
+        ? t("Dallo schema, fra la cella e l'innesco c'è un tratto solo. Una trappola: trovala e non toccarla.")
+        : t("Dallo schema conto {0} tratti fra la cella e l'innesco. {1} trappole: nessuna va toccata.", n, cap(numero(n)));
     }
     case "tagli":
       return cutsNeeded(b) > 1
-        ? "La linea dell'inibitore qui si sdoppia: due rami in parallelo. Un taglio non basta, ne servono due."
-        : "La linea dell'inibitore è un ramo solo. Un taglio, quello giusto, e hai finito.";
+        ? t("La linea dell'inibitore qui si sdoppia: due rami in parallelo. Un taglio non basta, ne servono due.")
+        : t("La linea dell'inibitore è un ramo solo. Un taglio, quello giusto, e hai finito.");
     case "gemello":
       return b.twin !== null
-        ? `Sì. Sotto l'innesco ce n'è un altro, da ${b.twin} secondi. Cerca un terzo morsetto, con scritto TEST, e toglili il filo prima di aprire la linea.`
-        : "No. Ho girato lo schema tre volte: un timer solo. Quando il display si ferma, è finita davvero.";
+        ? t("Sì. Sotto l'innesco ce n'è un altro, da {0} secondi. Cerca un terzo morsetto, con scritto TEST, e toglili il filo prima di aprire la linea.", b.twin)
+        : t("No. Ho girato lo schema tre volte: un timer solo. Quando il display si ferma, è finita davvero.");
     case "rotti": {
       const n = b.wires.filter((w) => w.open).length;
       return n === 0
-        ? "Nessuno. Qui ogni filo intero conduce: se il multimetro dice aperto, è una perla di senso."
-        : `${cap(numero(n))}. ${n === 1 ? "Sembra intero ma ha" : "Sembrano interi ma hanno"} l'anima spezzata: non ${n === 1 ? "conta" : "contano"} per nessun percorso. Solo il multimetro te lo dice.`;
+        ? t("Nessuno. Qui ogni filo intero conduce: se il multimetro dice aperto, è una perla di senso.")
+        : t("{0}. {1} l'anima spezzata: non {2} per nessun percorso. Solo il multimetro te lo dice.", cap(numero(n)), n === 1 ? t("Sembra intero ma ha") : t("Sembrano interi ma hanno"), n === 1 ? t("conta") : t("contano"));
     }
     case "uv":
       return b.gates.keypad
-        ? `Chi l'ha costruito firma sempre nello stesso posto. Punta la lampada ${UV_SPOTS[b.uvSpot]}. La cifra te la leggi tu.`
-        : "Qui non c'è tastierino e non c'è codice: la UV lasciala in borsa.";
+        ? t("Chi l'ha costruito firma sempre nello stesso posto. Punta la lampada {0}. La cifra te la leggi tu.", UV_SPOTS[b.uvSpot])
+        : t("Qui non c'è tastierino e non c'è codice: la UV lasciala in borsa.");
   }
 }
 
-const NUMERI = ["zero", "uno", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove"];
+const NUMERI = localized(["zero", "uno", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove"]);
 function numero(n: number): string {
   return NUMERI[n] ?? String(n);
 }
 
 function onRadio(s: RunState, ask: RadioAsk): RunState {
   if (!live(s) || !s.bomb) return s;
-  if (s.mods.includes("suggeritore-muto")) return say(s, "Sulla radio c'è solo fruscio. In questa scena sei da solo.", "warn");
+  if (s.mods.includes("suggeritore-muto")) return say(s, t("Sulla radio c'è solo fruscio. In questa scena sei da solo."), "warn");
   const answer = radioAnswer(s.bomb, ask);
-  if (s.asked.includes(ask)) return say(s, `Radio, di nuovo: «${answer}»`, "info");
+  if (s.asked.includes(ask)) return say(s, t("Radio, di nuovo: «{0}»", answer), "info");
   const ping = antennaLive(s) && s.mode === "ripresa";
   const n: RunState = { ...s, asked: [...s.asked, ask], secondsLeft: Math.max(1, s.secondsLeft - radioCost(s)) };
-  return say(n, `Radio: «${answer}»${ping ? " La trasmissione sveglia l'antenna: ti costa anche un ping." : ""}`, "warn");
+  return say(n, t("Radio: «{0}»{1}", answer, ping ? t(" La trasmissione sveglia l'antenna: ti costa anche un ping.") : ""), "warn");
 }
 
 /** What the prompter says next. In the code stage each line gives away one digit. */
 function hintFor(s: RunState): { text: string; gives?: "uv" | "blinks" | "morse" } {
   const b = s.bomb!;
   if (b.gates.pressure && !s.pressureShunted) {
-    return { text: "Ponticella SW-A e SW-B, i due morsetti sulla chiusura, prima di usare il cacciavite." };
+    return { text: t("Ponticella SW-A e SW-B, i due morsetti sulla chiusura, prima di usare il cacciavite.") };
   }
-  if (!s.lidOpen) return { text: `Cacciavite sulle chiusure: ${theCover(b)} si apre solo con la sicura inserita.` };
+  if (!s.lidOpen) return { text: t("Cacciavite sulle chiusure: {0} si apre solo con la sicura inserita.", theCover(b)) };
   if (b.gates.cap && !s.capDumped) {
-    return { text: "Ponticella COND + sul CARICO FITTIZIO. Mai sull'INNESCO." };
+    return { text: t("Ponticella COND + sul CARICO FITTIZIO. Mai sull'INNESCO.") };
   }
   if (b.gates.keypad && !s.codeUnlocked) {
     if (!s.decoded.uv) {
-      return { gives: "uv", text: `Prima cifra: ${b.code[0]}. Sta ${UV_SPOTS[b.uvSpot]}, e si legge solo con la lampada UV accesa.` };
+      return { gives: "uv", text: t("Prima cifra: {0}. Sta {1}, e si legge solo con la lampada UV accesa.", b.code[0], UV_SPOTS[b.uvSpot]) };
     }
     if (!s.decoded.blinks) {
-      return { gives: "blinks", text: `Seconda cifra: ${b.code[1]}. Sono i lampi del cluster in un ciclo, contati a occhio.` };
+      return { gives: "blinks", text: t("Seconda cifra: {0}. Sono i lampi del cluster in un ciclo, contati a occhio.", b.code[1]) };
     }
     if (!s.decoded.morse) {
       return {
         gives: "morse",
         text: b.gates.receiver
-          ? `Terza cifra: ${b.code[2]}. Sono i battiti dell'antenna, che si sentono solo con lo stetoscopio sul ricevitore.`
-          : `Terza cifra: ${b.code[2]}. Senza antenna, è la riga del piatto che inizia con CIAK.`,
+          ? t("Terza cifra: {0}. Sono i battiti dell'antenna, che si sentono solo con lo stetoscopio sul ricevitore.", b.code[2])
+          : t("Terza cifra: {0}. Senza antenna, è la riga del piatto che inizia con CIAK.", b.code[2]),
       };
     }
     return {
-      text: `Quarta cifra = fili meno trappole, ultima cifra del risultato. Contano i tratti che portano corrente da BAT + all'INNESCO. Codice: ${b.code}.`,
+      text: t("Quarta cifra = fili meno trappole, ultima cifra del risultato. Contano i tratti che portano corrente da BAT + all'INNESCO. Codice: {0}.", b.code),
     };
   }
   const dialNote =
     b.gates.dial && b.dial && !s.dialMatched
-      ? ` Contatore B opzionale: ${b.dial[0]}-${b.dial[1]}-${b.dial[2]}.`
+      ? " " + t("Contatore B opzionale: {0}-{1}-{2}.", b.dial[0], b.dial[1], b.dial[2])
       : "";
-  const tiltNote = b.gates.tilt && !s.tiltLocked ? " Serra il grano prima di maneggiare." : "";
+  const tiltNote = b.gates.tilt && !s.tiltLocked ? t(" Serra il grano prima di maneggiare.") : "";
   const line = b.wires
     .filter((w) => w.role === "sicura" && !s.cutIds.includes(w.id))
     .map((w) => `${colorName(w.color).toLowerCase()} (${terminalLabel(w.a)} → ${terminalLabel(w.b)})`);
   return {
-    text: `La linea INIBITORE → BAT − passa da: ${line.join(", ")}. Aprila con la tronchese: se resta un ramo in parallelo, serve un secondo taglio.${dialNote}${tiltNote}`,
+    text: t("La linea INIBITORE → BAT − passa da: {0}. Aprila con la tronchese: se resta un ramo in parallelo, serve un secondo taglio.{1}{2}", line.join(", "), dialNote, tiltNote),
   };
 }
 
@@ -914,13 +894,13 @@ export function stages(s: RunState): Stage[] {
   const b = s.bomb;
   if (!b) return [];
   const out: Stage[] = [];
-  if (b.gates.pressure) out.push({ id: "sw", label: "Sicura copertura", done: s.pressureShunted });
-  out.push({ id: "open", label: "Apertura", done: s.lidOpen });
-  if (b.gates.tilt) out.push({ id: "tilt", label: "Blocco grano", done: s.tiltLocked, optional: true });
-  if (b.gates.cap) out.push({ id: "cap", label: "Scarica di scena", done: s.capDumped });
-  if (b.gates.keypad) out.push({ id: "code", label: "Codice", done: s.codeUnlocked });
-  if (b.gates.dial) out.push({ id: "dial", label: "Contatore B", done: s.dialMatched, optional: true });
-  out.push({ id: "cut", label: "Taglio inibitore", done: s.phase === "safe" });
+  if (b.gates.pressure) out.push({ id: "sw", label: t("Sicura copertura"), done: s.pressureShunted });
+  out.push({ id: "open", label: t("Apertura"), done: s.lidOpen });
+  if (b.gates.tilt) out.push({ id: "tilt", label: t("Blocco grano"), done: s.tiltLocked, optional: true });
+  if (b.gates.cap) out.push({ id: "cap", label: t("Scarica di scena"), done: s.capDumped });
+  if (b.gates.keypad) out.push({ id: "code", label: t("Codice"), done: s.codeUnlocked });
+  if (b.gates.dial) out.push({ id: "dial", label: t("Contatore B"), done: s.dialMatched, optional: true });
+  out.push({ id: "cut", label: t("Taglio inibitore"), done: s.phase === "safe" });
   return out;
 }
 

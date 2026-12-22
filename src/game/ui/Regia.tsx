@@ -1,23 +1,24 @@
+import { localized, t } from "../i18n";
 import { X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { KIT } from "../kit";
 import type { Quality, Settings } from "../settings";
 import { useGame } from "../store";
 
-const FADERS: { id: "master" | "sfx" | "score" | "voice"; label: string }[] = [
+const FADERS: { id: "master" | "sfx" | "score" | "voice"; label: string }[] = localized([
   { id: "master", label: "Generale" },
   { id: "sfx", label: "Effetti" },
   { id: "score", label: "Colonna sonora" },
   { id: "voice", label: "Voce alla radio" },
-];
+], ["label"]);
 
-const QUALITY: { id: Quality; label: string; note: string }[] = [
+const QUALITY: { id: Quality; label: string; note: string }[] = localized([
   { id: "alta", label: "Alta", note: "Risoluzione piena dello schermo e ombre nitide." },
   { id: "media", label: "Media", note: "Ombre più morbide, meno pixel sugli schermi densi." },
   { id: "bassa", label: "Bassa", note: "Per le schede integrate: immagine più tenera, molto più leggera." },
-];
+], ["label", "note"]);
 
-const COMMANDS: [string, string][] = [
+const COMMANDS: [string, string][] = localized([
   ["Trascina", "Orbita intorno al banco"],
   ["Rotella", "Zoom"],
   ["Tasto destro", "Sposta l'inquadratura; con il maneggio in mano, orbita"],
@@ -29,10 +30,33 @@ const COMMANDS: [string, string][] = [
   ["0–9  Invio", "Tastierino dell'ordigno"],
   ["P", "Pausa"],
   ["Esc", "Chiudi, torna al banco, apri l'archivio"],
-];
+]);
 
 export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="inline-block min-w-5 rounded-sm border border-line bg-bg px-1 text-center font-mono text-[10px] leading-4 text-muted">{children}</kbd>;
+}
+
+/** Two letters each, in the header: whoever cannot read the page has to be able to find it. */
+export function LangSwitch() {
+  const now = useGame((s) => s.lang);
+  const choose = useGame((s) => s.chooseLang);
+  return (
+    <div className="flex h-10 overflow-hidden rounded-sm border border-line" role="group" aria-label="Lingua / Language">
+      {(["it", "en"] as const).map((l) => (
+        <button
+          key={l}
+          type="button"
+          lang={l}
+          aria-pressed={now === l}
+          title={l === "it" ? "Italiano" : "English"}
+          onClick={() => choose(l)}
+          className={`w-9 font-mono text-xs ${now === l ? "bg-surface text-fg" : "text-faint hover:text-fg"}`}
+        >
+          {l.toUpperCase()}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export function Regia() {
@@ -46,23 +70,23 @@ export function Regia() {
   const toggleEffects = useGame((s) => s.toggleEffects);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-bg/85 p-6" role="dialog" aria-modal="true" aria-label="Regia: suono, immagine e comandi">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-bg/85 p-6" role="dialog" aria-modal="true" aria-label={t("Regia: suono, immagine e comandi")}>
       <div className="flex max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-md border border-line bg-bg-raised">
         <div className="flex items-center justify-between border-b border-line px-4 py-2">
-          <p className="font-display text-lg tracking-[0.18em] text-fg">REGIA</p>
-          <button type="button" className="grid size-10 place-items-center text-muted" onClick={toggle} aria-label="Chiudi la regia">
+          <p className="font-display text-lg tracking-[0.18em] text-fg">{t("REGIA")}</p>
+          <button type="button" className="grid size-10 place-items-center text-muted" onClick={toggle} aria-label={t("Chiudi la regia")}>
             <X className="size-4" />
           </button>
         </div>
         <div className="grid min-h-0 grid-cols-2 gap-8 overflow-y-auto p-5">
           <div>
-            <Title>SUONO</Title>
-            <Switch label="Suono acceso" on={sound} onChange={toggleSound} />
+            <Title>{t("SUONO")}</Title>
+            <Switch label={t("Suono acceso")} on={sound} onChange={toggleSound} />
             {FADERS.map((f) => (
               <Fader key={f.id} label={f.label} value={settings[f.id]} disabled={!sound} onChange={(value) => setSettings({ [f.id]: value } as Partial<Settings>)} />
             ))}
-            <Title>IMMAGINE</Title>
-            <div className="grid grid-cols-3 gap-1" role="group" aria-label="Qualità dell'immagine">
+            <Title>{t("IMMAGINE")}</Title>
+            <div className="grid grid-cols-3 gap-1" role="group" aria-label={t("Qualità dell'immagine")}>
               {QUALITY.map((q) => (
                 <button
                   key={q.id}
@@ -76,12 +100,12 @@ export function Regia() {
               ))}
             </div>
             <p className="mt-1 text-xs text-faint">{QUALITY.find((q) => q.id === settings.quality)!.note}</p>
-            <Switch label="Effetti di lente: bagliore, fuoco, vignetta" on={effects} onChange={toggleEffects} />
-            <Switch label="Scosse e mano che trema" on={settings.shake} onChange={() => setSettings({ shake: !settings.shake })} />
+            <Switch label={t("Effetti di lente: bagliore, fuoco, vignetta")} on={effects} onChange={toggleEffects} />
+            <Switch label={t("Scosse e mano che trema")} on={settings.shake} onChange={() => setSettings({ shake: !settings.shake })} />
             <Fullscreen />
           </div>
           <div>
-            <Title>COMANDI</Title>
+            <Title>{t("COMANDI")}</Title>
             <dl className="space-y-1 text-sm">
               {COMMANDS.map(([key, what]) => (
                 <div key={key} className="grid grid-cols-[6.5rem_1fr] items-baseline gap-2">
@@ -92,7 +116,7 @@ export function Regia() {
                 </div>
               ))}
             </dl>
-            <Title>ATTREZZI</Title>
+            <Title>{t("ATTREZZI")}</Title>
             <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-muted">
               {KIT.map((item) => (
                 <p key={item.id} className="flex items-center gap-2">
@@ -140,5 +164,5 @@ function Fullscreen() {
     return () => document.removeEventListener("fullscreenchange", sync);
   }, []);
   if (!document.fullscreenEnabled) return null;
-  return <Switch label="Schermo intero" on={on} onChange={() => void (on ? document.exitFullscreen() : document.documentElement.requestFullscreen())} />;
+  return <Switch label={t("Schermo intero")} on={on} onChange={() => void (on ? document.exitFullscreen() : document.documentElement.requestFullscreen())} />;
 }

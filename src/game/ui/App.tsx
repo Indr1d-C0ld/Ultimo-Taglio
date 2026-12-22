@@ -1,3 +1,4 @@
+import { locale, localized, t } from "../i18n";
 import {
   Battery,
   BookOpen,
@@ -28,19 +29,19 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { Component, useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
-import { ARTICLES, DIFFICULTY_COPY, DISCLAIMER } from "../catalog";
+import { ARTICLES, DIFFICULTY_COPY, disclaimer } from "../catalog";
 import { wireSeat, type NetView } from "../circuit";
 import { ARCHETYPES } from "../generate";
 import { KIT, KIT_GROUPS, fitLine, kitItem } from "../kit";
 import { RADIO_ASKS, antennaLive, findWire, formatClock, radioAnswer, radioCost, stages, tiltRatio } from "../logic";
 import { colorHex, colorName, terminalLabel } from "../palette";
 import { randomSeed } from "../rng";
-import { activeProfile, markRead } from "../save";
+import { activeProfile, markRead, profileName } from "../save";
 import { AWARDS, GRADES, dailySeed } from "../stats";
 import { Records } from "./Records";
 import { Film } from "./Film";
 import { Notebook } from "./Notebook";
-import { Kbd, Regia } from "./Regia";
+import { Kbd, LangSwitch, Regia } from "./Regia";
 import { guideStep } from "../guide";
 import { parseChallenge } from "../share";
 import { ShareButton } from "./Share";
@@ -65,7 +66,7 @@ const ICONS: Record<Tool, ComponentType<{ className?: string }>> = {
   uv: Sun,
 };
 
-const MODULE_BLURB: Record<ModuleKind, string> = {
+const MODULE_BLURB: Record<ModuleKind, string> = localized({
   timer: "Display di scena. Se si spegne, il tempo continua lo stesso.",
   harness: "Giunti e bus. Un ramo cieco può vestirsi come il tratto che continua verso l'innesco.",
   battery: "Cella di palco. Il positivo alimenta il timer e spesso una trappola.",
@@ -77,9 +78,11 @@ const MODULE_BLURB: Record<ModuleKind, string> = {
   leds: "I lampi fra una pausa e l'altra sono la seconda cifra. Si contano a occhio: avvicinati.",
   dial: "Tre ruote opzionali. Evitano il salto di tempo a metà scena.",
   plate: "Gli ordini sul metallo mentono. Formula e riga CIAK no.",
-};
+});
 
 export function App() {
+  // Nothing below is memoised: when the language changes, this one subscription redraws every word on screen.
+  useGame((s) => s.lang);
   const phase = useGame((s) => s.phase);
   const archive = useGame((s) => s.archive);
   const endKey = useGame((s) => s.endReason);
@@ -181,7 +184,7 @@ function Viewport() {
   if (!View) {
     return (
       <div className="flex h-full items-center justify-center bg-bg">
-        <p className="font-display text-2xl tracking-widest text-muted">CARICAMENTO SET</p>
+        <p className="font-display text-2xl tracking-widest text-muted">{t("CARICAMENTO SET")}</p>
       </div>
     );
   }
@@ -202,10 +205,8 @@ class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean
     if (!this.state.failed) return this.props.children;
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 bg-bg p-6 text-center">
-        <p className="font-display text-2xl tracking-widest text-fg">SET NON DISPONIBILE</p>
-        <p className="max-w-sm text-sm text-muted">
-          Il banco 3D ha bisogno di WebGL, che questo browser non offre o ha disattivato.
-        </p>
+        <p className="font-display text-2xl tracking-widest text-fg">{t("SET NON DISPONIBILE")}</p>
+        <p className="max-w-sm text-sm text-muted">{t("Il banco 3D ha bisogno di WebGL, che questo browser non offre o ha disattivato.")}</p>
       </div>
     );
   }
@@ -237,7 +238,7 @@ function Header() {
     <header className="z-20 flex shrink-0 items-center gap-3 border-b border-line bg-bg-raised px-3 py-2 md:px-4">
       <div className="min-w-0">
         <p className="font-display text-lg leading-none tracking-[0.18em] text-fg md:text-xl">ULTIMO TAGLIO</p>
-        <p className="truncate text-xs text-muted">{bomb ? bomb.title : "Sala prova · copione di scena"}</p>
+        <p className="truncate text-xs text-muted">{bomb ? bomb.title : t("Sala prova · copione di scena")}</p>
       </div>
       <div className="ml-auto flex items-center gap-2">
         {phase === "play" && (
@@ -255,27 +256,28 @@ function Header() {
         <div className={`lcd-readout text-2xl md:text-4xl ${urgent ? "lcd-hot" : ""}`}>
           {twin !== null ? formatClock(twin) : (phase === "play" && !dead) || phase === "safe" || phase === "boom" ? formatClock(seconds) : "––:––"}
         </div>
-        {twin !== null && <p className="text-xs tracking-widest text-accent">GEMELLO</p>}
+        {twin !== null && <p className="text-xs tracking-widest text-accent">{t("GEMELLO")}</p>}
         <PingReadout />
         <div className="hidden text-xs text-muted sm:block">
-          <p>{mode === "prova" ? "PROVA" : "RIPRESA"}</p>
-          {dead && phase === "play" && <p className="text-lcd">display spento</p>}
+          <p>{mode === "prova" ? t("PROVA") : t("RIPRESA")}</p>
+          {dead && phase === "play" && <p className="text-lcd">{t("display spento")}</p>}
         </div>
         {phase === "play" && (
-          <IconButton label={paused ? "Riprendi (P)" : "Pausa (P)"} onClick={() => setPaused(!paused)}>
+          <IconButton label={paused ? t("Riprendi (P)") : t("Pausa (P)")} onClick={() => setPaused(!paused)}>
             {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
           </IconButton>
         )}
-        <IconButton label={sound ? "Suono acceso" : "Suono spento"} onClick={toggleSound}>
+        <IconButton label={sound ? t("Suono acceso") : t("Suono spento")} onClick={toggleSound}>
           {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
         </IconButton>
-        <IconButton label="Regia: suono, immagine, comandi" onClick={toggleRegia}>
+        <LangSwitch />
+        <IconButton label={t("Regia: suono, immagine, comandi")} onClick={toggleRegia}>
           <SlidersHorizontal className="size-4" />
         </IconButton>
-        <IconButton label="Registro e statistiche" onClick={() => openPanel(phase === "boot" ? "carriera" : "partita")}>
+        <IconButton label={t("Registro e statistiche")} onClick={() => openPanel(phase === "boot" ? "carriera" : "partita")}>
           <Trophy className="size-4" />
         </IconButton>
-        <IconButton label="Archivio di scena" onClick={toggleArchive}>
+        <IconButton label={t("Archivio di scena")} onClick={toggleArchive}>
           <BookOpen className="size-4" />
         </IconButton>
       </div>
@@ -292,7 +294,7 @@ function PingReadout() {
     const every = tuningFor(s.bomb.difficulty, s.mods).pingEvery;
     const mod = elapsed % every;
     const until = mod === 0 ? every : every - mod;
-    return `ping ${Math.ceil(until)}s`;
+    return t("ping {0}s", Math.ceil(until));
   });
   if (!label) return null;
   return <p className="whitespace-nowrap text-[10px] tracking-widest text-accent">{label}</p>;
@@ -319,7 +321,7 @@ function KitList() {
   const shown = kitItem(look ?? tool);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <p className="border-b border-line px-3 py-2 font-display text-sm tracking-[0.18em] text-fg">BORSA DI SCENA</p>
+      <p className="border-b border-line px-3 py-2 font-display text-sm tracking-[0.18em] text-fg">{t("BORSA DI SCENA")}</p>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2" onMouseLeave={() => setLook(null)}>
         {KIT_GROUPS.map((group) => (
           <div key={group.id}>
@@ -342,7 +344,7 @@ function KitList() {
                     className={`flex h-8 w-full items-center gap-2 rounded-sm border px-2 text-left text-sm short:h-7 ${on ? "border-accent bg-surface text-fg" : wanted === item.id ? "guide-aim border-lcd text-fg" : "border-transparent text-muted hover:border-line hover:text-fg"} ${spent ? "opacity-50" : ""}`}
                   >
                     <Icon className="size-4 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">{spent ? "Pila esaurita" : item.label}</span>
+                    <span className="min-w-0 flex-1 truncate">{spent ? t("Pila esaurita") : item.label}</span>
                     <Kbd>{item.key.toUpperCase()}</Kbd>
                   </button>
                 );
@@ -351,7 +353,7 @@ function KitList() {
           </div>
         ))}
         <div>
-          <p className="px-1 text-[10px] tracking-[0.2em] text-lcd">SGUARDI</p>
+          <p className="px-1 text-[10px] tracking-[0.2em] text-lcd">{t("SGUARDI")}</p>
           <div className="mt-1 grid grid-cols-4 gap-1 short:grid-cols-8 short:gap-0.5">
             <ViewButtons disabled={phase !== "play"} />
           </div>
@@ -375,28 +377,28 @@ function ViewButtons({ disabled }: { disabled: boolean }) {
   const toggleEffects = useGame((s) => s.toggleEffects);
   return (
     <>
-      <RailButton label="Ultravioletto (U)" active={uv} disabled={disabled} onClick={() => dispatch({ type: "toggle", key: "uv" })}>
+      <RailButton label={t("Ultravioletto (U)")} active={uv} disabled={disabled} onClick={() => dispatch({ type: "toggle", key: "uv" })}>
         <Sun className="size-4" />
       </RailButton>
-      <RailButton label="Raggi (X)" active={xray} disabled={disabled} onClick={() => dispatch({ type: "toggle", key: "xray" })}>
+      <RailButton label={t("Raggi (X)")} active={xray} disabled={disabled} onClick={() => dispatch({ type: "toggle", key: "xray" })}>
         <Scan className="size-4" />
       </RailButton>
-      <RailButton label="Esploso (E)" active={exploded} disabled={disabled} onClick={() => dispatch({ type: "toggle", key: "exploded" })}>
+      <RailButton label={t("Esploso (E)")} active={exploded} disabled={disabled} onClick={() => dispatch({ type: "toggle", key: "exploded" })}>
         <Boxes className="size-4" />
       </RailButton>
-      <RailButton label="Inquadra (F)" disabled={disabled} onClick={() => emitView("focus")}>
+      <RailButton label={t("Inquadra (F)")} disabled={disabled} onClick={() => emitView("focus")}>
         <Crosshair className="size-4" />
       </RailButton>
-      <RailButton label="Zoom avanti" disabled={disabled} onClick={() => emitView("zoom-in")}>
+      <RailButton label={t("Zoom avanti")} disabled={disabled} onClick={() => emitView("zoom-in")}>
         <ZoomIn className="size-4" />
       </RailButton>
-      <RailButton label="Zoom indietro" disabled={disabled} onClick={() => emitView("zoom-out")}>
+      <RailButton label={t("Zoom indietro")} disabled={disabled} onClick={() => emitView("zoom-out")}>
         <ZoomOut className="size-4" />
       </RailButton>
-      <RailButton label="Camera a casa (R)" disabled={disabled} onClick={() => emitView("reset")}>
+      <RailButton label={t("Camera a casa (R)")} disabled={disabled} onClick={() => emitView("reset")}>
         <RotateCcw className="size-4" />
       </RailButton>
-      <RailButton label={effects ? "Effetti di lente: accesi" : "Effetti di lente: spenti"} active={effects} onClick={toggleEffects}>
+      <RailButton label={effects ? t("Effetti di lente: accesi") : t("Effetti di lente: spenti")} active={effects} onClick={toggleEffects}>
         <Sparkles className="size-4" />
       </RailButton>
     </>
@@ -407,8 +409,8 @@ function OpeningSlate() {
   const take = useGame((s) => s.take);
   const title = useGame((s) => s.bomb?.title ?? "");
   const phase = useGame((s) => s.phase);
-  const performer = useGame((s) => activeProfile(s.save).name);
-  const film = useGame((s) => sceneById(s.campaign)?.title ?? (s.chain ? `Piano sequenza · scena ${s.chain.index + 1}` : ""));
+  const performer = useGame((s) => profileName(activeProfile(s.save)));
+  const film = useGame((s) => sceneById(s.campaign)?.title ?? (s.chain ? t("Piano sequenza · scena {0}", s.chain.index + 1) : ""));
   // Which take of this very scene: earlier attempts on the same seed and part, plus this one.
   const ciak = useGame((s) => 1 + activeProfile(s.save).runs.filter((r) => r.seed === s.seed && r.difficulty === s.difficulty).length);
   if (phase !== "play" || !take) return null;
@@ -421,11 +423,11 @@ function OpeningSlate() {
         <div className="slate-card w-72 border-2 border-fg bg-bg/95 p-3 font-mono text-fg">
           <p className="border-b border-fg pb-1 font-display text-xl tracking-[0.2em]">ULTIMO TAGLIO</p>
           <div className="mt-2 grid grid-cols-2 gap-x-3 text-sm">
-            <p className="text-muted">SCENA</p>
-            <p className="text-right">{scene?.replace("Scena ", "") ?? ""}</p>
-            <p className="text-muted">CIAK</p>
+            <p className="text-muted">{t("SCENA")}</p>
+            <p className="text-right">{scene?.replace(/^\D+/, "") ?? ""}</p>
+            <p className="text-muted">{t("CIAK")}</p>
             <p className="text-right text-lcd">{ciak}</p>
-            <p className="text-muted">INTERPRETE</p>
+            <p className="text-muted">{t("INTERPRETE")}</p>
             <p className="truncate text-right">{performer}</p>
           </div>
           <p className="mt-2 border-t border-fg pt-1 text-xs text-muted">{film || shell}</p>
@@ -442,16 +444,16 @@ function HoverChip() {
     if (!bomb || !s.hoverId || s.phase === "boot") return "";
     const kind = s.hoverId[0];
     const id = s.hoverId.slice(2);
-    if (kind === "t") return `Morsetto ${terminalLabel(id)}`;
+    if (kind === "t") return t("Morsetto {0}", terminalLabel(id));
     if (kind === "w") {
       const wire = bomb.wires.find((w) => w.id === id);
       if (!wire) return "";
-      const ends = s.knownWireIds.includes(id) ? `${terminalLabel(wire.a)} → ${terminalLabel(wire.b)}` : "capi non misurati";
-      return `Filo ${colorName(wire.color).toLowerCase()} · ${ends}${s.cutIds.includes(id) ? " · tagliato" : ""}`;
+      const ends = s.knownWireIds.includes(id) ? `${terminalLabel(wire.a)} → ${terminalLabel(wire.b)}` : t("capi non misurati");
+      return t("Filo {0} · {1}{2}", colorName(wire.color).toLowerCase(), ends, s.cutIds.includes(id) ? t(" · tagliato") : "");
     }
     const mod = bomb.modules.find((m) => m.id === id);
     if (!mod) return "";
-    return s.inspectId === id ? mod.name : `${mod.name} · doppio clic per ispezionare`;
+    return s.inspectId === id ? mod.name : t("{0} · doppio clic per ispezionare", mod.name);
   });
   if (!text) return null;
   return (
@@ -465,7 +467,7 @@ function HoverChip() {
 function SceneRules() {
   const mods = useGame((s) => s.mods);
   const phase = useGame((s) => s.phase);
-  const title = useGame((s) => sceneById(s.campaign)?.title ?? (s.mods.length ? "Regole di scena" : ""));
+  const title = useGame((s) => sceneById(s.campaign)?.title ?? (s.mods.length ? t("Regole di scena") : ""));
   if (phase !== "play" || !title) return null;
   return (
     <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center px-48">
@@ -487,9 +489,7 @@ function NotebookNudge() {
       type="button"
       onClick={toggleNotebook}
       className="pointer-events-auto absolute bottom-3 left-3 rounded-sm border border-lcd bg-bg-raised/95 px-3 py-2 text-left text-xs text-fg"
-    >
-      Prima lettura segnata sul taccuino.
-      <span className="ml-2 text-lcd">Apri lo schema (T)</span>
+    >{t("Prima lettura segnata sul taccuino.")}<span className="ml-2 text-lcd">{t("Apri lo schema (T)")}</span>
     </button>
   );
 }
@@ -504,12 +504,10 @@ function InspectBar() {
   if (!name) return null;
   return (
     <div className="pointer-events-auto absolute left-3 top-3 max-w-xs rounded-sm border border-accent bg-bg-raised/95 p-2">
-      <p className="text-[10px] tracking-[0.2em] text-lcd">ISPEZIONE</p>
+      <p className="text-[10px] tracking-[0.2em] text-lcd">{t("ISPEZIONE")}</p>
       <p className="font-display tracking-[0.14em] text-fg">{name}</p>
       <p className="mt-1 text-xs text-muted">{blurb}</p>
-      <button type="button" onClick={() => setInspect(null)} className="mt-2 h-9 w-full rounded-sm border border-line text-xs text-fg">
-        Torna al banco (Esc)
-      </button>
+      <button type="button" onClick={() => setInspect(null)} className="mt-2 h-9 w-full rounded-sm border border-line text-xs text-fg">{t("Torna al banco (Esc)")}</button>
     </div>
   );
 }
@@ -522,12 +520,12 @@ function BridgeMeter() {
   const pct = Math.round(Math.min(1, bridge) * 100);
   return (
     <div className="pointer-events-none absolute right-3 top-3 w-40 rounded-sm border border-line bg-bg-raised/90 p-2">
-      <p className="text-xs text-muted">Ponte di scena</p>
+      <p className="text-xs text-muted">{t("Ponte di scena")}</p>
       <div className="mt-1 h-1.5 bg-surface">
         <div className={`h-full ${hot || bridge > 0.5 ? "bg-accent" : "bg-lcd"}`} style={{ width: `${pct}%` }} />
       </div>
       <p className={`mt-1 text-[10px] tracking-widest ${hot ? "text-accent" : "text-muted"}`}>
-        {hot ? "IN SALITA" : "TENUTO"} · {pct}%
+        {hot ? t("IN SALITA") : t("TENUTO")} · {pct}%
       </p>
     </div>
   );
@@ -541,7 +539,7 @@ function TiltGauge() {
   if (tool !== "maneggio" || ratio <= 0) return null;
   return (
     <div className="pointer-events-none absolute left-1/2 top-3 w-36 -translate-x-1/2 rounded-sm border border-line bg-bg-raised/90 p-2">
-      <p className="text-xs text-muted">Grano di scena</p>
+      <p className="text-xs text-muted">{t("Grano di scena")}</p>
       <div className="mt-1 h-1.5 bg-surface">
         <div className={`h-full ${ratio > 0.75 ? "bg-accent" : "bg-lcd"}`} style={{ width: `${Math.round(ratio * 100)}%` }} />
       </div>
@@ -567,9 +565,9 @@ function Dossier() {
   useEffect(() => setTab("selezione"), [selectedId]);
   if (phase === "boot" || !bomb) return null;
   const tabs: { id: DossierTab; label: string; count?: number }[] = [
-    { id: "selezione", label: "Selezione" },
-    { id: "appunti", label: "Appunti", count: notes },
-    { id: "radio", label: "Radio", count: asked },
+    { id: "selezione", label: t("Selezione") },
+    { id: "appunti", label: t("Appunti"), count: notes },
+    { id: "radio", label: t("Radio"), count: asked },
   ];
   return (
     <aside className="pointer-events-auto flex w-80 shrink-0 flex-col border-l border-line bg-bg-raised/95">
@@ -595,9 +593,7 @@ function Dossier() {
         {tab === "radio" && <Radio />}
       </div>
       {phase === "play" && (
-        <button type="button" onClick={() => dispatch({ type: "abort" })} className="h-9 shrink-0 border-t border-line text-xs text-faint">
-          Abbandona la scena
-        </button>
+        <button type="button" onClick={() => dispatch({ type: "abort" })} className="h-9 shrink-0 border-t border-line text-xs text-faint">{t("Abbandona la scena")}</button>
       )}
     </aside>
   );
@@ -612,7 +608,7 @@ function GuideCard() {
   return (
     <div className="shrink-0 border-b border-lcd bg-surface p-3" aria-live="polite">
       <div className="flex items-baseline justify-between">
-        <p className="text-[10px] tracking-[0.2em] text-lcd">PROVA GUIDATA</p>
+        <p className="text-[10px] tracking-[0.2em] text-lcd">{t("PROVA GUIDATA")}</p>
         <p className="font-mono text-[10px] text-muted">
           {step.n} / {step.of}
         </p>
@@ -636,19 +632,13 @@ function PauseCurtain() {
   const dispatch = useGame((s) => s.dispatch);
   if (!paused) return null;
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center bg-bg" role="dialog" aria-modal="true" aria-label="Pausa">
+    <div className="absolute inset-0 z-30 flex items-center justify-center bg-bg" role="dialog" aria-modal="true" aria-label={t("Pausa")}>
       <div className="w-72 text-center">
-        <p className="font-display text-5xl tracking-[0.2em] text-fg">PAUSA</p>
-        <p className="mt-2 text-sm text-muted">Macchina ferma, banco coperto. Il conto riparte da dov'era.</p>
-        <button type="button" autoFocus onClick={() => setPaused(false)} className="mt-6 h-12 w-full rounded-sm bg-accent font-display text-lg tracking-[0.18em] text-fg">
-          RIPRENDI
-        </button>
-        <button type="button" onClick={toggleRegia} className="mt-2 h-10 w-full rounded-sm border border-line text-sm text-fg">
-          Suono, immagine e comandi
-        </button>
-        <button type="button" onClick={() => dispatch({ type: "abort" })} className="mt-2 h-10 w-full text-sm text-muted">
-          Abbandona la scena
-        </button>
+        <p className="font-display text-5xl tracking-[0.2em] text-fg">{t("PAUSA")}</p>
+        <p className="mt-2 text-sm text-muted">{t("Macchina ferma, banco coperto. Il conto riparte da dov'era.")}</p>
+        <button type="button" autoFocus onClick={() => setPaused(false)} className="mt-6 h-12 w-full rounded-sm bg-accent font-display text-lg tracking-[0.18em] text-fg">{t("RIPRENDI")}</button>
+        <button type="button" onClick={toggleRegia} className="mt-2 h-10 w-full rounded-sm border border-line text-sm text-fg">{t("Suono, immagine e comandi")}</button>
+        <button type="button" onClick={() => dispatch({ type: "abort" })} className="mt-2 h-10 w-full text-sm text-muted">{t("Abbandona la scena")}</button>
       </div>
     </div>
   );
@@ -673,15 +663,15 @@ function Selection() {
   const terminals = module?.terminals ?? (wire ? [] : bomb.chassisTerminals);
   return (
     <>
-      <p className="font-display tracking-[0.14em] text-fg">{wire ? colorName(wire.color) : module ? module.name : "Banco di scena"}</p>
+      <p className="font-display tracking-[0.14em] text-fg">{wire ? colorName(wire.color) : module ? module.name : t("Banco di scena")}</p>
       <p className="mt-1 text-sm text-muted">
         {wire
           ? wireKnown
             ? `${terminalLabel(wire.a)} → ${terminalLabel(wire.b)}`
-            : "Capi non ancora letti. Seguilo sul banco e sonda i due morsetti."
+            : t("Capi non ancora letti. Seguilo sul banco e sonda i due morsetti.")
           : module
             ? MODULE_BLURB[module.kind]
-            : `${ARCHETYPES[bomb.archetype].blurb} Trascina per orbitare, rotella per lo zoom.`}
+            : t("{0} Trascina per orbitare, rotella per lo zoom.", ARCHETYPES[bomb.archetype].blurb)}
       </p>
       <p className="mt-2 text-xs text-lcd">{fitLine(bomb, selectedId)}</p>
       {wire && <WireFacts id={wire.id} />}
@@ -690,9 +680,7 @@ function Selection() {
       {module?.kind === "receiver" && <ListenButton />}
       <div className="mt-3 grid grid-cols-2 gap-1">
         {module && (
-          <button type="button" onClick={() => useGame.getState().setInspect(module.id)} className="col-span-2 h-9 rounded-sm border border-line text-xs text-fg">
-            Ispeziona da vicino
-          </button>
+          <button type="button" onClick={() => useGame.getState().setInspect(module.id)} className="col-span-2 h-9 rounded-sm border border-line text-xs text-fg">{t("Ispeziona da vicino")}</button>
         )}
         {terminals.map((terminal) => (
           <button
@@ -700,9 +688,7 @@ function Selection() {
             type="button"
             onClick={() => dispatch({ type: "pointer-terminal", id: terminal.id })}
             className="h-9 rounded-sm border border-line px-2 text-left text-xs text-fg"
-          >
-            Morsetto {terminal.label}
-          </button>
+          >{t("Morsetto {0}", terminal.label)}</button>
         ))}
         {wire && (
           <>
@@ -713,9 +699,7 @@ function Selection() {
                 dispatch({ type: "pointer-wire", id: wire.id });
               }}
               className="h-9 rounded-sm border border-accent text-xs text-fg"
-            >
-              Taglia questo filo
-            </button>
+            >{t("Taglia questo filo")}</button>
             <button
               type="button"
               onClick={() => {
@@ -724,7 +708,7 @@ function Selection() {
               }}
               className="h-9 rounded-sm border border-line text-xs text-muted"
             >
-              {marked.includes(wire.id) ? "Togli il nastro" : "Metti il nastro"}
+              {marked.includes(wire.id) ? t("Togli il nastro") : t("Metti il nastro")}
             </button>
           </>
         )}
@@ -736,9 +720,7 @@ function Selection() {
               dispatch({ type: "pointer-latch" });
             }}
             className="col-span-2 h-9 rounded-sm border border-line text-xs text-muted"
-          >
-            Cacciavite sulle chiusure
-          </button>
+          >{t("Cacciavite sulle chiusure")}</button>
         )}
         {module?.kind === "tilt" && (
           <button
@@ -748,15 +730,11 @@ function Selection() {
               dispatch({ type: "pointer-tilt" });
             }}
             className="col-span-2 h-9 rounded-sm border border-line text-xs text-muted"
-          >
-            Brugola sulla vite di blocco
-          </button>
+          >{t("Brugola sulla vite di blocco")}</button>
         )}
       </div>
 
-      <Heading>
-        FILI · {known.length} letti su {bomb.wires.length}
-      </Heading>
+      <Heading>{t("FILI · {0} letti su {1}", known.length, bomb.wires.length)}</Heading>
       <div className="grid grid-cols-3 gap-1">
         {bomb.wires.map((item) => {
           const cut = cutIds.includes(item.id);
@@ -765,7 +743,7 @@ function Selection() {
               key={item.id}
               type="button"
               onClick={() => dispatch({ type: "select", id: item.id })}
-              title={known.includes(item.id) ? `${terminalLabel(item.a)} → ${terminalLabel(item.b)}` : "Non ancora misurato"}
+              title={known.includes(item.id) ? `${terminalLabel(item.a)} → ${terminalLabel(item.b)}` : t("Non ancora misurato")}
               className={`flex h-8 items-center gap-1 rounded-sm border px-1.5 text-left text-xs ${selectedId === item.id ? "border-accent text-fg" : "border-line text-muted"} ${cut ? "line-through opacity-60" : ""}`}
               style={{ borderLeftColor: colorHex(item.color), borderLeftWidth: 3 }}
             >
@@ -777,15 +755,13 @@ function Selection() {
         })}
       </div>
 
-      <Heading>MODULI</Heading>
+      <Heading>{t("MODULI")}</Heading>
       <div className="grid grid-cols-2 gap-1">
         <button
           type="button"
           onClick={() => dispatch({ type: "select", id: "chassis" })}
           className={`h-8 truncate rounded-sm border px-2 text-left text-xs ${!wire && !module ? "border-accent text-fg" : "border-line text-muted"}`}
-        >
-          Banco e chiusure
-        </button>
+        >{t("Banco e chiusure")}</button>
         {bomb.modules.map((item) => (
           <button
             key={item.id}
@@ -808,7 +784,7 @@ function Jottings() {
   return (
     <>
       <button type="button" onClick={toggleNotebook} className="h-10 w-full rounded-sm border border-line text-xs text-fg">
-        {notebook ? "Chiudi il taccuino (T)" : "Apri il taccuino: schema del circuito (T)"}
+        {notebook ? t("Chiudi il taccuino (T)") : t("Apri il taccuino: schema del circuito (T)")}
       </button>
       <CodePad />
       <Notes />
@@ -833,12 +809,12 @@ function WireFacts({ id }: { id: string }) {
     <div className="mt-3 border border-line p-2 text-sm">
       <p className="flex items-center gap-2 text-fg">
         <span className="inline-block size-3 rounded-sm" style={{ background: colorHex(wire.color) }} />
-        {cut ? "Tagliato" : "Integro"}
-        {wire.diode ? " · perla" : ""}
-        {marked ? " · nastro" : ""}
+        {cut ? t("Tagliato") : t("Integro")}
+        {wire.diode ? t(" · perla") : ""}
+        {marked ? t(" · nastro") : ""}
       </p>
       <p className="mt-1 text-muted">
-        {known ? wireSeat(bomb, view, wire.id) : "Non misurato. Due sonde agli estremi di questo tratto, non agli estremi del percorso."}
+        {known ? wireSeat(bomb, view, wire.id) : t("Non misurato. Due sonde agli estremi di questo tratto, non agli estremi del percorso.")}
       </p>
     </div>
   );
@@ -851,7 +827,7 @@ function KeypadPad() {
   const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "OK"];
   return (
     <div className="mt-3">
-      <p className="lcd-readout text-xl">{unlocked ? "APERTO" : entry.padEnd(4, "·")}</p>
+      <p className="lcd-readout text-xl">{unlocked ? t("APERTO") : entry.padEnd(4, "·")}</p>
       <div className="mt-2 grid grid-cols-3 gap-1">
         {keys.map((key) => (
           <button
@@ -861,7 +837,7 @@ function KeypadPad() {
             onClick={() => dispatch({ type: "keypad", key })}
             className="h-11 rounded-sm border border-line bg-surface text-sm text-fg"
           >
-            {key === "C" ? "Canc" : key}
+            {key === "C" ? t("Canc") : key}
           </button>
         ))}
       </div>
@@ -901,12 +877,12 @@ function ListenButton() {
       }}
       className="mt-3 h-11 w-full rounded-sm bg-accent text-sm text-fg"
     >
-      {left > 0 ? "In ascolto: conta i battiti…" : "Stetoscopio sull'antenna"}
+      {left > 0 ? t("In ascolto: conta i battiti…") : t("Stetoscopio sull'antenna")}
     </button>
   );
 }
 
-const PAD_HINT = ["UV", "lampi", "battiti", "fili"];
+const PAD_HINT = localized(["UV", "lampi", "battiti", "fili"]);
 
 /**
  * The accomplice on the radio, with the builder's drawings in front of them. Facts about the
@@ -925,14 +901,14 @@ function Radio() {
   const cost = useGame((s) => radioCost(s));
   const antenna = useGame((s) => antennaLive(s) && s.mode === "ripresa");
   if (!bomb) return null;
-  if (phase !== "play") return <p className="text-xs text-faint">La scena è chiusa: la radio tace.</p>;
+  if (phase !== "play") return <p className="text-xs text-faint">{t("La scena è chiusa: la radio tace.")}</p>;
   return (
     <div>
       <div className="flex items-baseline justify-between">
-        <p className="font-display text-xs tracking-widest text-lcd">RADIO · REGIA</p>
-        <p className="text-[10px] text-faint">{dead ? "solo fruscio" : free ? "in prova non costa" : `−${cost} s a domanda`}</p>
+        <p className="font-display text-xs tracking-widest text-lcd">{t("RADIO · REGIA")}</p>
+        <p className="text-[10px] text-faint">{dead ? t("solo fruscio") : free ? t("in prova non costa") : t("−{0} s a domanda", cost)}</p>
       </div>
-      {antenna && !dead && <p className="mt-1 text-[11px] text-accent">L'antenna è in ascolto: ogni chiamata la sveglia.</p>}
+      {antenna && !dead && <p className="mt-1 text-[11px] text-accent">{t("L'antenna è in ascolto: ogni chiamata la sveglia.")}</p>}
       <div className="mt-2 flex flex-col gap-1">
         {RADIO_ASKS.map((q) => {
           const done = asked.includes(q.id);
@@ -946,7 +922,7 @@ function Radio() {
               >
                 {q.label}
               </button>
-              {done && <p className="border-l border-lcd px-2 py-1 font-serif text-xs italic text-lcd">«{radioAnswer(bomb, q.id)}»</p>}
+              {done && <p className="border-l border-lcd px-2 py-1 font-serif text-xs italic text-lcd">{t("«{0}»", radioAnswer(bomb, q.id))}</p>}
             </div>
           );
         })}
@@ -956,9 +932,7 @@ function Radio() {
         disabled={dead || hints >= 4}
         onClick={() => dispatch({ type: "hint" })}
         className="mt-2 h-9 w-full rounded-sm border border-lcd text-xs text-lcd disabled:border-line disabled:text-faint"
-      >
-        E adesso che faccio? {free || freeHint ? "" : "(−18 s)"}
-      </button>
+      >{t("E adesso che faccio?")} {free || freeHint ? "" : "(−18 s)"}</button>
     </div>
   );
 }
@@ -971,7 +945,7 @@ function CodePad() {
   if (!keypad) return null;
   return (
     <div className="mt-3 border border-line p-2">
-      <p className="text-[10px] tracking-[0.2em] text-lcd">TACCUINO DEL CODICE</p>
+      <p className="text-[10px] tracking-[0.2em] text-lcd">{t("TACCUINO DEL CODICE")}</p>
       <div className="mt-1 grid grid-cols-4 gap-1">
         {pad.map((value, i) => (
           <label key={i} className="block text-center text-[10px] text-muted">
@@ -979,7 +953,7 @@ function CodePad() {
               value={value}
               onChange={(e) => setPad(i, e.target.value)}
               inputMode="numeric"
-              aria-label={`Cifra ${i + 1} (${PAD_HINT[i]})`}
+              aria-label={t("Cifra {0} ({1})", i + 1, PAD_HINT[i]!)}
               className="lcd-readout h-11 w-full border border-line bg-bg text-center text-xl outline-none focus:border-accent"
             />
             {PAD_HINT[i]}
@@ -992,7 +966,7 @@ function CodePad() {
 
 function Notes() {
   const notes = useGame((s) => s.notes);
-  if (!notes.length) return <p className="mt-3 text-xs text-faint">Gli appunti compaiono qui: le letture del multimetro e i suggerimenti. Le cifre le annoti tu, nel taccuino.</p>;
+  if (!notes.length) return <p className="mt-3 text-xs text-faint">{t("Gli appunti compaiono qui: le letture del multimetro e i suggerimenti. Le cifre le annoti tu, nel taccuino.")}</p>;
   return (
     <ul className="mt-3 space-y-1 text-xs text-muted">
       {notes.map((n) => (
@@ -1017,7 +991,7 @@ function LogBar() {
   return (
     <div className="relative z-20 shrink-0">
       {open && (
-        <ol className="absolute inset-x-0 bottom-full max-h-[50vh] space-y-1 overflow-y-auto border-t border-line bg-bg px-4 py-3 text-sm" aria-label="Registro di scena">
+        <ol className="absolute inset-x-0 bottom-full max-h-[50vh] space-y-1 overflow-y-auto border-t border-line bg-bg px-4 py-3 text-sm" aria-label={t("Registro di scena")}>
           {[...log].reverse().map((line) => (
             <li key={line.id} className={TONE[line.tone]}>
               {line.text}
@@ -1030,10 +1004,10 @@ function LogBar() {
         disabled={!log.length}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        title={open ? "Chiudi il registro" : "Apri il registro di scena"}
+        title={open ? t("Chiudi il registro") : t("Apri il registro di scena")}
         className="flex h-12 w-full items-center gap-6 border-t border-line bg-bg px-4 text-left text-sm leading-tight"
       >
-        {last ? <span className={`line-clamp-2 min-w-0 flex-1 ${TONE[last.tone]}`}>{last.text}</span> : <span className="text-faint">Il registro di scena è vuoto.</span>}
+        {last ? <span className={`line-clamp-2 min-w-0 flex-1 ${TONE[last.tone]}`}>{last.text}</span> : <span className="text-faint">{t("Il registro di scena è vuoto.")}</span>}
         {before && !open && <span className="hidden w-1/4 shrink-0 truncate text-faint xl:block">{before.text}</span>}
       </button>
     </div>
@@ -1049,7 +1023,7 @@ function Boot() {
   const [difficulty, setDifficulty] = useState<Difficulty>(dare?.difficulty ?? "caratterista");
   const [mode, setMode] = useState<Mode>("ripresa");
   const openPanel = useGame((s) => s.openPanel);
-  const performer = useGame((s) => activeProfile(s.save).name);
+  const performer = useGame((s) => profileName(activeProfile(s.save)));
   const toggleFilm = useGame((s) => s.toggleFilm);
   const filmDone = useGame((s) => filmProgress(activeProfile(s.save).runs).filter((p) => p.done).length);
   const daily = dailySeed(new Date());
@@ -1067,20 +1041,16 @@ function Boot() {
 
   return (
     <section className="pointer-events-auto max-h-[90dvh] w-full max-w-5xl overflow-y-auto rounded-md border border-line bg-bg-raised/95 p-5 md:max-h-full short:p-3">
-      <p className="text-xs tracking-[0.22em] text-lcd">PROTOCOLLO DI SCENA</p>
+      <p className="text-xs tracking-[0.22em] text-lcd">{t("PROTOCOLLO DI SCENA")}</p>
       <h1 className="font-display text-5xl leading-none tracking-wide text-fg short:text-3xl">ULTIMO TAGLIO</h1>
-      <p className="mt-2 text-sm text-muted">
-        Un ordigno da film, diverso a ogni seme. Si orbita, si apre, si misura, si taglia. Nessun colore è una regola.
-      </p>
+      <p className="mt-2 text-sm text-muted">{t("Un ordigno da film, diverso a ogni seme. Si orbita, si apre, si misura, si taglia. Nessun colore è una regola.")}</p>
       <div className="mt-4 grid grid-cols-2 items-start gap-6">
         <div>
       <div className="mt-3 flex items-center justify-between gap-2 rounded-sm border border-line px-3 py-2">
         <p className="min-w-0 truncate text-sm text-muted">
-          Interprete: <span className="text-fg">{performer}</span>
+          {t("Interprete:")} <span className="text-fg">{performer}</span>
         </p>
-        <button type="button" onClick={() => openPanel("camerino")} className="h-9 shrink-0 rounded-sm border border-line px-3 text-xs text-lcd">
-          Cambia interprete
-        </button>
+        <button type="button" onClick={() => openPanel("camerino")} className="h-9 shrink-0 rounded-sm border border-line px-3 text-xs text-lcd">{t("Cambia interprete")}</button>
       </div>
       <button
         type="button"
@@ -1088,10 +1058,10 @@ function Boot() {
         className={`mt-3 flex w-full items-center justify-between gap-3 rounded-sm border p-3 text-left ${novice ? "border-lcd bg-surface" : "border-line"}`}
       >
         <span>
-          <span className="block font-display text-lg tracking-[0.14em] text-fg">PROVA GUIDATA</span>
-          <span className="block text-sm text-muted">Un ordigno facile, senza orologio, spiegato un passo alla volta.</span>
+          <span className="block font-display text-lg tracking-[0.14em] text-fg">{t("PROVA GUIDATA")}</span>
+          <span className="block text-sm text-muted">{t("Un ordigno facile, senza orologio, spiegato un passo alla volta.")}</span>
         </span>
-        {novice && <span className="shrink-0 rounded-sm bg-lcd px-2 py-0.5 font-display text-xs tracking-[0.1em] text-bg">INIZIA QUI</span>}
+        {novice && <span className="shrink-0 rounded-sm bg-lcd px-2 py-0.5 font-display text-xs tracking-[0.1em] text-bg">{t("INIZIA QUI")}</span>}
       </button>
       <button
         type="button"
@@ -1099,8 +1069,8 @@ function Boot() {
         className="mt-2 flex w-full items-center justify-between gap-3 rounded-sm border border-line bg-surface p-3 text-left"
       >
         <span>
-          <span className="block font-display text-lg tracking-[0.14em] text-fg">IL FILM</span>
-          <span className="block text-sm text-muted">Dodici scene in tre atti, ognuna con la sua regola.</span>
+          <span className="block font-display text-lg tracking-[0.14em] text-fg">{t("IL FILM")}</span>
+          <span className="block text-sm text-muted">{t("Dodici scene in tre atti, ognuna con la sua regola.")}</span>
         </span>
         <span className="lcd-readout shrink-0 text-sm">
           {filmDone} / 12
@@ -1115,8 +1085,8 @@ function Boot() {
         className="mt-2 flex w-full items-center justify-between gap-3 rounded-sm border border-line bg-surface p-3 text-left"
       >
         <span>
-          <span className="block font-display text-lg tracking-[0.14em] text-fg">PIANO SEQUENZA</span>
-          <span className="block text-sm text-muted">Una scena dopo l'altra, senza stacchi: sempre più difficili, sempre più corte. Il tempo che avanzi ti segue.</span>
+          <span className="block font-display text-lg tracking-[0.14em] text-fg">{t("PIANO SEQUENZA")}</span>
+          <span className="block text-sm text-muted">{t("Una scena dopo l'altra, senza stacchi: sempre più difficili, sempre più corte. Il tempo che avanzi ti segue.")}</span>
         </span>
         <span className="lcd-readout shrink-0 text-sm">{bestChain ? `record ${bestChain}` : "—"}</span>
       </button>
@@ -1124,25 +1094,18 @@ function Boot() {
         type="button"
         onClick={() => dispatch({ type: "start", seed: daily, difficulty: "caratterista", mode: "ripresa" })}
         className="mt-2 h-11 w-full rounded-sm border border-line text-sm text-fg"
-      >
-        Scena del giorno · {daily}
-      </button>
+      >{t("Scena del giorno · {0}", daily)}</button>
       <div className="mt-2 flex gap-2">
-        <button type="button" onClick={() => openPanel("carriera")} className="h-11 flex-1 text-sm text-lcd">
-          Registro e statistiche
-        </button>
-        <button type="button" onClick={toggleArchive} className="h-11 flex-1 text-sm text-lcd">
-          Archivio di scena
-        </button>
+        <button type="button" onClick={() => openPanel("carriera")} className="h-11 flex-1 text-sm text-lcd">{t("Registro e statistiche")}</button>
+        <button type="button" onClick={toggleArchive} className="h-11 flex-1 text-sm text-lcd">{t("Archivio di scena")}</button>
       </div>
         </div>
         <div>
       {dare ? (
         <p className="mb-2 rounded-sm border border-lcd px-3 py-2 text-sm text-fg">
-          <span className="font-display tracking-[0.12em] text-lcd">SFIDA RICEVUTA.</span> La scena del link è già pronta qui sotto: stesso ordigno, stesse regole.
-        </p>
+          <span className="font-display tracking-[0.12em] text-lcd">{t("SFIDA RICEVUTA.")}</span>{" "}{t("La scena del link è già pronta qui sotto: stesso ordigno, stesse regole.")}</p>
       ) : null}
-      <p className="text-[10px] tracking-[0.2em] text-muted">SCENA LIBERA</p>
+      <p className="text-[10px] tracking-[0.2em] text-muted">{t("SCENA LIBERA")}</p>
       <div className="mt-1 grid grid-cols-3 gap-1">
         {(Object.keys(DIFFICULTY_COPY) as Difficulty[]).map((id) => (
           <button
@@ -1164,36 +1127,28 @@ function Boot() {
           aria-pressed={mode === "ripresa"}
           onClick={() => setMode("ripresa")}
           className={`h-10 rounded-sm border text-sm ${mode === "ripresa" ? "border-accent text-fg" : "border-line text-muted"}`}
-        >
-          Ripresa
-        </button>
+        >{t("Ripresa")}</button>
         <button
           type="button"
           aria-pressed={mode === "prova"}
           onClick={() => setMode("prova")}
-          title="Prova generale: il tempo non scorre"
+          title={t("Prova generale: il tempo non scorre")}
           className={`h-10 rounded-sm border text-sm ${mode === "prova" ? "border-accent text-fg" : "border-line text-muted"}`}
-        >
-          Prova
-        </button>
-        <label className="flex h-10 items-center gap-1 border border-line bg-bg pl-2 text-xs text-muted">
-          Seme
-          <input
+        >{t("Prova")}</button>
+        <label className="flex h-10 items-center gap-1 border border-line bg-bg pl-2 text-xs text-muted">{t("Seme")}<input
             value={seed}
             onChange={(e) => setSeed(e.target.value.toUpperCase())}
             className="h-full min-w-0 flex-1 bg-transparent px-1 font-mono text-sm text-fg outline-none"
             maxLength={12}
             spellCheck={false}
           />
-          <button type="button" onClick={() => setSeed(randomSeed())} className="h-full border-l border-line px-2 text-xs text-muted">
-            Nuovo
-          </button>
+          <button type="button" onClick={() => setSeed(randomSeed())} className="h-full border-l border-line px-2 text-xs text-muted">{t("Nuovo")}</button>
         </label>
       </div>
       <div className="mt-3 flex items-baseline justify-between">
-        <p className="text-[10px] tracking-[0.2em] text-muted">REGOLE IN PIÙ · FACOLTATIVE</p>
+        <p className="text-[10px] tracking-[0.2em] text-muted">{t("REGOLE IN PIÙ · FACOLTATIVE")}</p>
         <p className={`font-mono text-xs ${bonus > 0 ? "text-ok" : bonus < 0 ? "text-accent" : "text-faint"}`}>
-          punteggio {bonus > 0 ? "+" : bonus < 0 ? "−" : ""}
+          {t("punteggio")} {bonus > 0 ? "+" : bonus < 0 ? "−" : ""}
           {Math.abs(bonus)}%
         </p>
       </div>
@@ -1223,12 +1178,10 @@ function Boot() {
         type="button"
         onClick={start}
         className="mt-3 h-12 w-full rounded-sm bg-accent font-display text-lg tracking-[0.18em] text-fg"
-      >
-        AZIONE
-      </button>
+      >{t("AZIONE")}</button>
         </div>
       </div>
-      <p className="mt-3 text-xs text-faint">{DISCLAIMER}</p>
+      <p className="mt-3 text-xs text-faint">{disclaimer()}</p>
     </section>
   );
 }
@@ -1260,69 +1213,59 @@ function EndCard() {
   const next = scene && ok ? nextScene(scene.id) : undefined;
   return (
     <section className="pointer-events-auto w-full max-w-md rounded-md border border-line bg-bg-raised p-4">
-      <p className="font-display text-3xl tracking-wide text-fg">{ok ? "DISINNESCATO" : "FINE RULLO"}</p>
+      <p className="font-display text-3xl tracking-wide text-fg">{ok ? t("DISINNESCATO") : t("FINE RULLO")}</p>
       <p className="mt-2 text-sm text-muted">{reason}</p>
       {scene && (
         <blockquote className="mt-3 border-l-2 border-accent pl-3 text-sm text-fg">
-          <p className="text-[10px] tracking-[0.2em] text-muted">IL REGISTA</p>
-          <p>«{ok ? scene.wrap : stopLine(cause ?? "altro")}»</p>
-          {ok && run && <p className="mt-1 text-xs text-lcd">{ciakOf(run.grade)} ciak su 3</p>}
+          <p className="text-[10px] tracking-[0.2em] text-muted">{t("IL REGISTA")}</p>
+          <p>{t("«{0}»", ok ? scene.wrap : stopLine(cause ?? "altro"))}</p>
+          {ok && run && <p className="mt-1 text-xs text-lcd">{t("{0} ciak su 3", ciakOf(run.grade))}</p>}
         </blockquote>
       )}
       {chain && (
         <div className="mt-3 border-l-2 border-lcd pl-3 text-sm text-fg">
-          <p className="text-[10px] tracking-[0.2em] text-muted">PIANO SEQUENZA</p>
+          <p className="text-[10px] tracking-[0.2em] text-muted">{t("PIANO SEQUENZA")}</p>
           {ok && link ? (
-            <p>
-              Scena {chain.index + 1} in macchina. Nessuno stacco: la prossima è da {DIFFICULTY_COPY[chainDifficulty(link.index)]!.label.toLowerCase()}
-              {link.carry ? `, e ti porti dietro ${link.carry} secondi.` : "."}
-            </p>
+            <p>{t("Scena {0} in macchina. Nessuno stacco: la prossima è da {1}{2}", chain.index + 1, DIFFICULTY_COPY[chainDifficulty(link.index)]!.label.toLowerCase(), link.carry ? t(", e ti porti dietro {0} secondi.", link.carry) : ".")}</p>
           ) : (
-            <p>
-              Stacco. Il piano sequenza si chiude a {chainSoFar?.scenes ?? 0} {chainSoFar?.scenes === 1 ? "scena" : "scene"}
-              {chainSoFar?.score ? `, ${chainSoFar.score.toLocaleString("it-IT")} punti.` : "."}
-            </p>
+            <p>{t("Stacco. Il piano sequenza si chiude a {0} {1}{2}", chainSoFar?.scenes ?? 0, chainSoFar?.scenes === 1 ? t("scena") : t("scene"), chainSoFar?.score ? t(", {0} punti.", chainSoFar.score.toLocaleString(locale())) : ".")}</p>
           )}
         </div>
       )}
       {run && ok && (
         <div className="mt-3 flex items-end justify-between gap-3 border-y border-line py-2">
           <div>
-            <p className="text-[10px] tracking-[0.18em] text-muted">VOTO DELLA CRITICA</p>
+            <p className="text-[10px] tracking-[0.18em] text-muted">{t("VOTO DELLA CRITICA")}</p>
             <p className="font-display text-xl tracking-wide text-ok">{GRADES[run.grade].label}</p>
           </div>
           {mode === "ripresa" && (
             <div className="text-right">
-              <p className="text-[10px] tracking-[0.18em] text-muted">PUNTEGGIO</p>
-              <p className="lcd-readout text-2xl">{run.score.toLocaleString("it-IT")}</p>
+              <p className="text-[10px] tracking-[0.18em] text-muted">{t("PUNTEGGIO")}</p>
+              <p className="lcd-readout text-2xl">{run.score.toLocaleString(locale())}</p>
             </div>
           )}
         </div>
       )}
       {run && (
-        <p className="mt-2 text-xs text-muted">
-          {run.probes} misure · {run.hints} suggerimenti · {run.mistakes} errori · {run.lost} s persi in penalità
-        </p>
+        <p className="mt-2 text-xs text-muted">{t("{0} misure · {1} suggerimenti · {2} errori · {3} s persi in penalità", run.probes, run.hints, run.mistakes, run.lost)}</p>
       )}
       {newAwards.map((id) => {
         const award = AWARDS.find((a) => a.id === id);
         return award ? (
           <p key={id} className="mt-2 rounded-sm border border-ok px-2 py-1 text-sm text-ok">
-            Premio: {award.title}
+            {t("Premio:")} {award.title}
           </p>
         ) : null;
       })}
       <p className="mt-2 font-mono text-sm text-lcd">
-        {seed} · {ok ? formatClock(seconds) : "00:00"} · {mode === "prova" ? "prova" : "ripresa"}
+        {seed} · {ok ? formatClock(seconds) : "00:00"} · {mode === "prova" ? t("prova") : t("ripresa")}
       </p>
-      {guided && ok && <p className="mt-3 border-l-2 border-lcd pl-3 text-sm text-fg">È tutto qui: sicura, apertura, codice, misura, taglio. Il film comincia con una scena come questa, ma con l'orologio acceso.</p>}
+      {guided && ok && <p className="mt-3 border-l-2 border-lcd pl-3 text-sm text-fg">{t("È tutto qui: sicura, apertura, codice, misura, taglio. Il film comincia con una scena come questa, ma con l'orologio acceso.")}</p>}
       {run && !guided && <ShareButton run={run} />}
       <div className="mt-4 flex gap-2">
         {guided ? (
           <>
-            <button type="button" className={`h-11 flex-1 rounded-sm text-sm text-fg ${ok ? "border border-line" : "bg-accent"}`} onClick={startGuided}>
-              Rifai la prova
-            </button>
+            <button type="button" className={`h-11 flex-1 rounded-sm text-sm text-fg ${ok ? "border border-line" : "bg-accent"}`} onClick={startGuided}>{t("Rifai la prova")}</button>
             <button
               type="button"
               className={`h-11 flex-1 rounded-sm text-sm text-fg ${ok ? "bg-accent" : "border border-line"}`}
@@ -1330,9 +1273,7 @@ function EndCard() {
                 dispatch({ type: "abort" });
                 toggleFilm();
               }}
-            >
-              Vai al film
-            </button>
+            >{t("Vai al film")}</button>
           </>
         ) : chain ? (
           <button
@@ -1343,7 +1284,7 @@ function EndCard() {
               dispatch({ type: "start", seed: chainSeed(go.id, go.index), difficulty: chainDifficulty(go.index), mode: "ripresa", chain: go });
             }}
           >
-            {link ? "Prossima scena, senza stacco" : "Nuovo piano sequenza"}
+            {link ? t("Prossima scena, senza stacco") : t("Nuovo piano sequenza")}
           </button>
         ) : (
           <button
@@ -1351,7 +1292,7 @@ function EndCard() {
             className="h-11 flex-1 rounded-sm bg-accent text-sm text-fg"
             onClick={() => dispatch({ type: "start", seed, difficulty, mode, mods, campaign: campaign ?? undefined })}
           >
-            {scene ? "Rigira la scena" : "Stesso seme"}
+            {scene ? t("Rigira la scena") : t("Stesso seme")}
           </button>
         )}
         {guided || chain ? null : scene ? (
@@ -1364,25 +1305,19 @@ function EndCard() {
                 : toggleFilm()
             }
           >
-            {next ? "Scena successiva" : "Torna al film"}
+            {next ? t("Scena successiva") : t("Torna al film")}
           </button>
         ) : (
           <button
             type="button"
             className="h-11 flex-1 rounded-sm border border-line text-sm text-fg"
             onClick={() => dispatch({ type: "start", seed: randomSeed(), difficulty, mode, mods })}
-          >
-            Nuova scena
-          </button>
+          >{t("Nuova scena")}</button>
         )}
       </div>
       <div className="mt-2 flex gap-2">
-        <button type="button" className="h-11 flex-1 text-sm text-lcd" onClick={() => openPanel("partita")}>
-          Titoli di coda
-        </button>
-        <button type="button" className="h-11 flex-1 text-sm text-muted" onClick={() => dispatch({ type: "abort" })}>
-          Torna in sala prova
-        </button>
+        <button type="button" className="h-11 flex-1 text-sm text-lcd" onClick={() => openPanel("partita")}>{t("Titoli di coda")}</button>
+        <button type="button" className="h-11 flex-1 text-sm text-muted" onClick={() => dispatch({ type: "abort" })}>{t("Torna in sala prova")}</button>
       </div>
     </section>
   );
@@ -1398,13 +1333,11 @@ function Archive() {
   }, [article.id]);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-stretch justify-center bg-bg/90 p-6" role="dialog" aria-modal="true" aria-label="Archivio di scena">
+    <div className="fixed inset-0 z-40 flex items-stretch justify-center bg-bg/90 p-6" role="dialog" aria-modal="true" aria-label={t("Archivio di scena")}>
       <div className="flex h-full w-full max-w-5xl flex-col overflow-hidden rounded-md border border-line bg-bg-raised md:flex-row">
         <nav className="flex gap-1 overflow-x-auto border-b border-line p-2 md:w-64 md:flex-col md:overflow-y-auto md:border-r md:border-b-0">
           {bomb && (
-            <button type="button" onClick={() => setId("questa")} className={`h-11 shrink-0 rounded-sm px-3 text-left text-sm ${id === "questa" ? "bg-surface text-fg" : "text-muted"}`}>
-              Questa sequenza
-            </button>
+            <button type="button" onClick={() => setId("questa")} className={`h-11 shrink-0 rounded-sm px-3 text-left text-sm ${id === "questa" ? "bg-surface text-fg" : "text-muted"}`}>{t("Questa sequenza")}</button>
           )}
           {ARTICLES.map((item) => (
             <button
@@ -1419,8 +1352,8 @@ function Archive() {
         </nav>
         <article className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
           <div className="mb-4 flex items-start justify-between">
-            <p className="text-xs tracking-[0.2em] text-lcd">ARCHIVIO DI SCENA</p>
-            <button type="button" className="grid size-11 place-items-center text-muted" onClick={toggleArchive} aria-label="Chiudi archivio">
+            <p className="text-xs tracking-[0.2em] text-lcd">{t("ARCHIVIO DI SCENA")}</p>
+            <button type="button" className="grid size-11 place-items-center text-muted" onClick={toggleArchive} aria-label={t("Chiudi archivio")}>
               <X className="size-4" />
             </button>
           </div>
@@ -1442,7 +1375,7 @@ function ArticleView({ id }: { id: string }) {
           <p key={para}>{para}</p>
         ))}
       </div>
-      <p className="mt-6 text-xs text-faint">{DISCLAIMER}</p>
+      <p className="mt-6 text-xs text-faint">{disclaimer()}</p>
     </>
   );
 }
@@ -1461,37 +1394,35 @@ function Sequence() {
   if (!bomb) return null;
   return (
     <>
-      <p className="text-xs tracking-[0.18em] text-lcd">SEQUENZA</p>
+      <p className="text-xs tracking-[0.18em] text-lcd">{t("SEQUENZA")}</p>
       <h2 className="font-display text-3xl text-fg">{bomb.title}</h2>
-      <p className="mt-1 text-sm text-muted">
-        Seme {bomb.seed}. {ARCHETYPES[bomb.archetype].blurb}
-      </p>
+      <p className="mt-1 text-sm text-muted">{t("Seme {0}. {1}", bomb.seed, ARCHETYPES[bomb.archetype].blurb)}</p>
       <ul className="mt-4 space-y-1 text-sm">
         {list.map((stage) => (
           <li key={stage.id} className={stage.done ? "text-ok" : "text-muted"}>
-            {stage.done ? "Fatto" : stage.optional ? "Opzionale" : "Aperto"} — {stage.label}
+            {stage.done ? t("Fatto") : stage.optional ? t("Opzionale") : t("Aperto")} — {stage.label}
           </li>
         ))}
       </ul>
-      <h3 className="mt-5 font-display tracking-wide text-fg">Tratti</h3>
+      <h3 className="mt-5 font-display tracking-wide text-fg">{t("Tratti")}</h3>
       <ul className="mt-2 space-y-1 text-sm text-muted">
         {bomb.wires.map((wire) => (
           <li key={wire.id}>
             {colorName(wire.color)}:{" "}
-            {known.includes(wire.id) ? `${terminalLabel(wire.a)} → ${terminalLabel(wire.b)}` : "non misurato"}
-            {wire.diode ? " · perla" : ""}
-            {marked.includes(wire.id) ? " · nastro" : ""}
+            {known.includes(wire.id) ? `${terminalLabel(wire.a)} → ${terminalLabel(wire.b)}` : t("non misurato")}
+            {wire.diode ? t(" · perla") : ""}
+            {marked.includes(wire.id) ? t(" · nastro") : ""}
           </li>
         ))}
       </ul>
-      <h3 className="mt-5 font-display tracking-wide text-fg">Appunti</h3>
+      <h3 className="mt-5 font-display tracking-wide text-fg">{t("Appunti")}</h3>
       <ul className="mt-2 space-y-1 text-sm text-muted">
-        {notes.length === 0 && <li>Ancora niente. UV, multimetro, decodifica.</li>}
+        {notes.length === 0 && <li>{t("Ancora niente. UV, multimetro, decodifica.")}</li>}
         {notes.map((n) => (
           <li key={n}>{n}</li>
         ))}
       </ul>
-      <p className="mt-6 text-xs text-faint">{DISCLAIMER}</p>
+      <p className="mt-6 text-xs text-faint">{disclaimer()}</p>
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { lang, localized, t, type Lang } from "./i18n";
 import { modBonus } from "./campaign";
 import { chainResults } from "./sequence";
 import type { Archetype, Difficulty, EndCause, Mode, RunState } from "./types";
@@ -16,6 +17,8 @@ export interface RunRecord {
   outcome: Outcome;
   cause: EndCause;
   reason: string;
+  /** Language `reason` was written in. Missing on records from before there were two: Italian. */
+  lang?: Lang;
   /** Date (YYYY-MM-DD) when this was that day's shared scene, otherwise null. */
   daily: string | null;
   /** Campaign scene id and the rules it ran under. Absent on records from before the campaign. */
@@ -51,15 +54,15 @@ export interface RunRecord {
   stageAt: Record<string, number>;
 }
 
-export const GRADES: Record<Grade, { label: string; line: string }> = {
+export const GRADES: Record<Grade, { label: string; line: string }> = localized({
   oscar: { label: "Da Oscar", line: "Nessun suggerimento, nessun errore, tempo da vendere." },
   prima: { label: "Buona la prima", line: "Pulita. Il regista non chiede il bis." },
   montabile: { label: "Si può montare", line: "Qualche sbavatura, ma la scena regge." },
   rifare: { label: "Da rifare", line: "Disinnescato, ma il montatore suderà." },
   tagliata: { label: "Tagliata al montaggio", line: "Questa non arriva in sala." },
-};
+});
 
-export const CAUSE_LABEL: Record<EndCause, string> = {
+export const CAUSE_LABEL: Record<EndCause, string> = localized({
   disinnesco: "Disinnesco",
   gemello: "Secondo timer",
   tempo: "Tempo scaduto",
@@ -74,7 +77,7 @@ export const CAUSE_LABEL: Record<EndCause, string> = {
   contatore: "Contatore B",
   regista: "Stop del regista",
   altro: "Altro",
-};
+});
 
 const BASE: Record<Difficulty, number> = { comparsa: 1000, caratterista: 2500, protagonista: 5000 };
 const PER_SECOND: Record<Difficulty, number> = { comparsa: 5, caratterista: 8, protagonista: 12 };
@@ -100,21 +103,21 @@ export interface ScoreLine {
 export function scoreSheet(r: Omit<RunRecord, "score" | "grade">): ScoreLine[] {
   if (r.outcome !== "safe" || r.mode !== "ripresa") return [];
   const lines: ScoreLine[] = [
-    { label: "Scena girata", points: BASE[r.difficulty] },
-    { label: `Tempo rimasto (${Math.round(r.left)} s)`, points: Math.round(r.left) * PER_SECOND[r.difficulty] },
+    { label: t("Scena girata"), points: BASE[r.difficulty] },
+    { label: t("Tempo rimasto ({0} s)", Math.round(r.left)), points: Math.round(r.left) * PER_SECOND[r.difficulty] },
   ];
-  if (r.wiresRead >= r.wires) lines.push({ label: "Lettura completa dei fili", points: 300 });
-  if (r.dialMatched) lines.push({ label: "Contatore B allineato", points: 250 });
-  if (r.decoyCuts === 0) lines.push({ label: "Nessun taglio a vuoto", points: 150 });
-  if (r.hints) lines.push({ label: `Suggerimenti (${r.hints})`, points: -250 * r.hints });
-  if (r.calls) lines.push({ label: `Chiamate alla radio (${r.calls})`, points: -60 * r.calls });
-  if (r.mistakes) lines.push({ label: `Errori (${r.mistakes})`, points: -150 * r.mistakes });
+  if (r.wiresRead >= r.wires) lines.push({ label: t("Lettura completa dei fili"), points: 300 });
+  if (r.dialMatched) lines.push({ label: t("Contatore B allineato"), points: 250 });
+  if (r.decoyCuts === 0) lines.push({ label: t("Nessun taglio a vuoto"), points: 150 });
+  if (r.hints) lines.push({ label: t("Suggerimenti ({0})", r.hints), points: -250 * r.hints });
+  if (r.calls) lines.push({ label: t("Chiamate alla radio ({0})", r.calls), points: -60 * r.calls });
+  if (r.mistakes) lines.push({ label: t("Errori ({0})", r.mistakes), points: -150 * r.mistakes });
   const subtotal = lines.reduce((sum, l) => sum + l.points, 0);
   if (r.hints === 0 && r.mistakes === 0) {
-    lines.push({ label: "Buona la prima (+25%)", points: Math.round(subtotal * 0.25) });
+    lines.push({ label: t("Buona la prima (+25%)"), points: Math.round(subtotal * 0.25) });
   }
   const bonus = modBonus(r.mods ?? []);
-  if (bonus) lines.push({ label: `Regole di scena (${bonus > 0 ? "+" : "−"}${Math.abs(bonus)}%)`, points: Math.round((subtotal * bonus) / 100) });
+  if (bonus) lines.push({ label: t("Regole di scena ({0}{1}%)", bonus > 0 ? "+" : "−", Math.abs(bonus)), points: Math.round((subtotal * bonus) / 100) });
   return lines;
 }
 
@@ -143,7 +146,8 @@ export function recordOf(s: RunState, at: number, outcome: Outcome): RunRecord |
     archetype: bomb.archetype,
     outcome,
     cause: outcome === "abort" ? ("altro" as const) : (s.endCause ?? "altro"),
-    reason: outcome === "abort" ? "Scena abbandonata." : s.endReason,
+    reason: outcome === "abort" ? t("Scena abbandonata.") : s.endReason,
+    lang: lang(),
     daily: !s.campaign && !s.chain && bomb.seed === dailySeed(date) && bomb.difficulty === "caratterista" ? dayKey(date) : null,
     campaign: s.campaign,
     chain: s.chain ? { id: s.chain.id, index: s.chain.index } : null,
@@ -306,7 +310,7 @@ export interface Award {
 
 const won = (runs: RunRecord[]) => runs.filter((r) => r.mode === "ripresa" && r.outcome === "safe");
 
-export const AWARDS: Award[] = [
+export const AWARDS: Award[] = localized([
   { id: "prima", title: "Buona la prima", text: "Disinnesca senza suggerimenti e senza errori.", earned: (_, c) => c.cleanWins >= 1 },
   { id: "filo", title: "Sul filo del rasoio", text: "Disinnesca con cinque secondi o meno sul display.", earned: (r) => won(r).some((x) => x.left <= 5) },
   { id: "protagonista", title: "Nome in cartellone", text: "Disinnesca una scena da protagonista.", earned: (_, c) => c.byDifficulty.protagonista.won >= 1 },
@@ -323,7 +327,7 @@ export const AWARDS: Award[] = [
   { id: "veterano", title: "Controfigura veterana", text: "Venticinque disinneschi in carriera.", earned: (_, c) => c.won >= 25 },
   { id: "giornaliero", title: "Abbonato al cineforum", text: "Gioca la scena del giorno in sette giorni diversi.", earned: (_, c) => c.dailies >= 7 },
   { id: "saltato", title: "Grande finale", text: "Salta in aria in sei modi diversi. Anche questo è cinema.", earned: (_, c) => c.causes.length >= 6 },
-];
+], ["title", "text"]);
 
 export function earnedAwards(runs: RunRecord[]): string[] {
   const career = careerOf(runs);
@@ -334,7 +338,7 @@ export function formatSpan(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
-  if (h) return `${h} h ${String(m).padStart(2, "0")} min`;
-  if (m) return `${m} min ${String(s % 60).padStart(2, "0")} s`;
+  if (h) return t("{0} h {1} min", h, String(m).padStart(2, "0"));
+  if (m) return t("{0} min {1} s", m, String(s % 60).padStart(2, "0"));
   return `${s} s`;
 }

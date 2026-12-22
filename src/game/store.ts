@@ -1,7 +1,9 @@
+import { retitle } from "./generate";
 import { create } from "zustand";
 import { beep, blip, boom, clamp, clap, holdAudio, hushVoice, radioVoice, setLevels, setMuted, setTension, snip, startScore, stopScore, unlockAudio, win } from "./audio";
 import { GUIDE } from "./guide";
-import { initialState, reduce } from "./logic";
+import { loadLang, setLang, storeLang, type Lang } from "./i18n";
+import { initialState, radioAnswer, reduce } from "./logic";
 import {
   activeProfile,
   addRun,
@@ -15,6 +17,10 @@ import {
 import { loadSettings, storeSettings, type Settings } from "./settings";
 import { earnedAwards, recordOf, type RunRecord } from "./stats";
 import type { Action, RunState, Tool } from "./types";
+
+// Before anything is written: the guest's name and the first log line are already in one language or the other.
+setLang(loadLang());
+if (typeof document !== "undefined") document.documentElement.lang = loadLang();
 
 export const fx = { shake: 0 };
 
@@ -36,6 +42,8 @@ function writeFlag(key: string, value: boolean) {
 }
 
 interface UiState {
+  lang: Lang;
+  chooseLang: (lang: Lang) => void;
   /** Models and typefaces are in: until then the clock does not run. */
   ready: boolean;
   setReady: (ready: boolean) => void;
@@ -171,6 +179,16 @@ function toRun(s: GameStore): RunState {
 
 export const useGame = create<GameStore>((set, get) => ({
   ...initialState(),
+  lang: loadLang(),
+  chooseLang: (lang) => {
+    if (get().lang === lang) return;
+    setLang(lang);
+    storeLang(lang);
+    if (typeof document !== "undefined") document.documentElement.lang = lang;
+    // The log keeps what was said in the language it was said in; names and plates change on the bench.
+    const bomb = get().bomb;
+    set({ lang, ...(bomb ? { bomb: retitle(bomb) } : {}) });
+  },
   archive: false,
   sound: readFlag("ultimo-taglio-suono", true),
   ready: false,
@@ -225,7 +243,8 @@ export const useGame = create<GameStore>((set, get) => ({
     if (prev.sound) {
       // The accomplice and the prompter both come over the radio: static, then the line read aloud.
       if ((action.type === "radio" || action.type === "hint") && next.logSeq > prev.logSeq && next.phase === "play") {
-        radioVoice(next.log.at(-1)!.text.replace(/^Radio(, di nuovo)?: /, "").replace(/ La trasmissione sveglia.*$/, ""));
+        const spoken = action.type === "radio" && next.bomb && next.asked.includes(action.ask) ? radioAnswer(next.bomb, action.ask) : next.log.at(-1)!.text;
+        radioVoice(spoken);
       }
       if (next.cutIds.length > prev.cutIds.length) snip();
       if (next.tally.probes > prev.tally.probes) blip();

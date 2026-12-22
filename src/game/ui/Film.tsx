@@ -1,15 +1,16 @@
+import { locale, t } from "../i18n";
 import { Clapperboard, Lock, X } from "lucide-react";
 import { useState } from "react";
 import { ACTS, FILM, MODIFIERS, filmProgress, type SceneProgress } from "../campaign";
 import { DIFFICULTY_COPY } from "../catalog";
 import { formatClock } from "../logic";
-import { activeProfile } from "../save";
+import { activeProfile, profileName } from "../save";
 import { useGame } from "../store";
 import { tuningFor } from "../tuning";
 
 function Ciak({ n }: { n: number }) {
   return (
-    <span className="inline-flex gap-0.5" aria-label={`${n} ciak su 3`}>
+    <span className="inline-flex gap-0.5" aria-label={t("{0} ciak su 3", n)}>
       {[1, 2, 3].map((i) => (
         <Clapperboard key={i} className={`size-4 ${i <= n ? "text-lcd" : "text-line"}`} />
       ))}
@@ -23,7 +24,7 @@ export function Film() {
   const toggleFilm = useGame((s) => s.toggleFilm);
   const dispatch = useGame((s) => s.dispatch);
   const runs = useGame((s) => activeProfile(s.save).runs);
-  const name = useGame((s) => activeProfile(s.save).name);
+  const name = useGame((s) => profileName(activeProfile(s.save)));
   const progress = filmProgress(runs);
   const firstOpen = [...progress].reverse().find((p) => p.unlocked) ?? progress[0]!;
   const [pick, setPick] = useState<string | null>(null);
@@ -33,16 +34,14 @@ export function Film() {
   const ciak = progress.reduce((sum, p) => sum + p.ciak, 0);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-stretch justify-center bg-bg/90 p-6" role="dialog" aria-modal="true" aria-label="Il film">
+    <div className="fixed inset-0 z-40 flex items-stretch justify-center bg-bg/90 p-6" role="dialog" aria-modal="true" aria-label={t("Il film")}>
       <div className="flex h-full w-full max-w-6xl flex-col overflow-hidden rounded-md border border-line bg-bg-raised">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2">
           <div className="min-w-0">
-            <p className="font-display text-lg tracking-[0.18em] text-fg">IL FILM</p>
-            <p className="truncate text-xs text-muted">
-              {name} · {done} scene su {FILM.length} · {ciak} ciak su {FILM.length * 3}
-            </p>
+            <p className="font-display text-lg tracking-[0.18em] text-fg">{t("IL FILM")}</p>
+            <p className="truncate text-xs text-muted">{t("{0} · {1} scene su {2} · {3} ciak su {4}", name, done, FILM.length, ciak, FILM.length * 3)}</p>
           </div>
-          <button type="button" className="grid size-11 place-items-center text-muted" onClick={toggleFilm} aria-label="Chiudi il film">
+          <button type="button" className="grid size-11 place-items-center text-muted" onClick={toggleFilm} aria-label={t("Chiudi il film")}>
             <X className="size-4" />
           </button>
         </div>
@@ -67,16 +66,14 @@ export function Film() {
             <h2 className="font-display text-3xl tracking-wide text-fg">
               {FILM.indexOf(current.scene) + 1}. {current.scene.title}
             </h2>
-            <p className="mt-1 text-sm text-muted">
-              {DIFFICULTY_COPY[current.scene.difficulty]!.label} · {formatClock(tuningFor(current.scene.difficulty, current.scene.mods).seconds)} · ripresa
-            </p>
+            <p className="mt-1 text-sm text-muted">{t("{0} · {1} · ripresa", DIFFICULTY_COPY[current.scene.difficulty]!.label, formatClock(tuningFor(current.scene.difficulty, current.scene.mods).seconds))}</p>
             <blockquote className="mt-4 border-l-2 border-accent pl-3 text-fg">
-              <p className="text-[10px] tracking-[0.2em] text-muted">IL REGISTA</p>
-              <p className="mt-1">«{current.scene.brief}»</p>
+              <p className="text-[10px] tracking-[0.2em] text-muted">{t("IL REGISTA")}</p>
+              <p className="mt-1">{t("«{0}»", current.scene.brief)}</p>
             </blockquote>
-            <h3 className="mt-5 font-display tracking-[0.14em] text-fg">Regole di scena</h3>
+            <h3 className="mt-5 font-display tracking-[0.14em] text-fg">{t("Regole di scena")}</h3>
             {current.scene.mods.length === 0 ? (
-              <p className="mt-1 text-sm text-muted">Nessuna regola in più: solo il copione.</p>
+              <p className="mt-1 text-sm text-muted">{t("Nessuna regola in più: solo il copione.")}</p>
             ) : (
               <ul className="mt-1 space-y-1">
                 {current.scene.mods.map((m) => (
@@ -88,7 +85,7 @@ export function Film() {
             )}
             {current.done && (
               <p className="mt-4 flex items-center gap-2 text-sm text-muted">
-                <Ciak n={current.ciak} /> record {current.bestScore.toLocaleString("it-IT")} punti · {current.attempts} riprese
+                <Ciak n={current.ciak} /> {t("record {0} punti · {1} riprese", current.bestScore.toLocaleString(locale()), current.attempts)}
               </p>
             )}
             {current.unlocked ? (
@@ -100,14 +97,13 @@ export function Film() {
                 }}
                 className="mt-5 h-12 w-full max-w-sm rounded-sm bg-accent font-display text-lg tracking-[0.18em] text-fg"
               >
-                {current.done ? "RIGIRA LA SCENA" : "AZIONE"}
+                {current.done ? t("RIGIRA LA SCENA") : t("AZIONE")}
               </button>
             ) : (
               <p className="mt-5 flex items-center gap-2 text-sm text-faint">
-                <Lock className="size-4" /> Si gira dopo aver disinnescato la scena precedente.
-              </p>
+                <Lock className="size-4" />{" "}{t("Si gira dopo aver disinnescato la scena precedente.")}</p>
             )}
-            <p className="mt-4 text-xs text-faint">Un ciak per esserne uscito, due per una scena pulita, tre per il voto «Da Oscar».</p>
+            <p className="mt-4 text-xs text-faint">{t("Un ciak per esserne uscito, due per una scena pulita, tre per il voto «Da Oscar».")}</p>
           </article>
         </div>
       </div>

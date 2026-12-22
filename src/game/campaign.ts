@@ -1,8 +1,9 @@
+import { localized, t } from "./i18n";
 import type { Grade, RunRecord } from "./stats";
 import type { Difficulty, EndCause, Modifier } from "./types";
 
 /** Each rule, and what it is worth on the score sheet: a handicap pays, a help costs. */
-export const MODIFIERS: Record<Modifier, { label: string; text: string; bonus: number }> = {
+export const MODIFIERS: Record<Modifier, { label: string; text: string; bonus: number }> = localized({
   "suggeritore-gratis": { label: "Suggeritore in quinta", text: "I suggerimenti non costano secondi.", bonus: -20 },
   "suggeritore-muto": { label: "Senza suggeritore", text: "Niente suggeritore e niente radio.", bonus: 10 },
   "copione-strappato": { label: "Copione strappato", text: "L'archivio resta chiuso per tutta la scena.", bonus: 5 },
@@ -12,7 +13,7 @@ export const MODIFIERS: Record<Modifier, { label: string; text: string; bonus: n
   "display-rotto": { label: "Display rotto", text: "Il timer è buio dall'inizio e non c'è pila di servizio.", bonus: 15 },
   "tempo-stretto": { label: "Montaggio serrato", text: "Un quinto di tempo in meno.", bonus: 20 },
   "senza-rete": { label: "Buona la prima", text: "Al primo errore il regista ferma tutto.", bonus: 25 },
-};
+}, ["label", "text"]);
 
 /** Percentage the rules in force add to (or take from) a scene's score. */
 export function modBonus(mods: readonly string[]): number {
@@ -45,13 +46,13 @@ export interface FilmScene {
   wrap: string;
 }
 
-export const ACTS: Record<1 | 2 | 3, { title: string; line: string }> = {
+export const ACTS: Record<1 | 2 | 3, { title: string; line: string }> = localized({
   1: { title: "Atto primo — Il ritrovamento", line: "Qualcuno ha lasciato una valigetta. Tutti guardano te." },
   2: { title: "Atto secondo — Le complicazioni", line: "Ogni film, a metà, ti toglie qualcosa." },
   3: { title: "Atto terzo — Il finale", line: "Il pubblico sa già come finisce. Tu no." },
-};
+});
 
-export const FILM: FilmScene[] = [
+export const FILM: FilmScene[] = localized([
   {
     id: "f01", act: 1, title: "Prima lettura", slug: "INT. SALA PROVE — GIORNO",
     difficulty: "comparsa", seed: "FILM01T13", mods: ["suggeritore-gratis"],
@@ -124,19 +125,19 @@ export const FILM: FilmScene[] = [
     brief: "Buio, nessun aiuto, nessun errore concesso. Due rami sulla linea e un filo che non conduce. È l'ultima scena: falla come se la guardassero.",
     wrap: "Fine. Titoli di coda. Era solo un film, ma le mani ti tremano lo stesso.",
   },
-];
+], ["title", "slug", "brief", "wrap"]);
 
-const STOP: Partial<Record<EndCause, string>> = {
+const STOP: Partial<Record<EndCause, string>> = localized({
   tempo: "Stop! Il tempo era nel copione, non un consiglio.",
   trappola: "Stop. Quel filo portava corrente all'innesco. Trucco, rimettete in piedi la controfigura.",
   microswitch: "Stop. Prima il ponticello, poi il cacciavite. Da capo.",
   regista: "Stop. Avevo detto buona la prima.",
   antenna: "Stop. L'antenna andava zittita prima.",
   ponte: "Stop. Hai lasciato scaldare il ponte.",
-};
+});
 
 export function stopLine(cause: EndCause): string {
-  return STOP[cause] ?? "Stop. Si rifà. Tutti ai posti.";
+  return STOP[cause] ?? t("Stop. Si rifà. Tutti ai posti.");
 }
 
 /** Clapperboards earned by a grade: one for getting through, three for a clean, fast take. */

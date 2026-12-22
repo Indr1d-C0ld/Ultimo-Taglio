@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { copyText, pageUrl, shareText } from "../share";
@@ -17,7 +18,7 @@ export function ShareButton({ run }: { run: RunRecord }) {
       className="mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-sm border border-line text-sm text-lcd"
     >
       <Share2 className="size-4" />
-      <span aria-live="polite">{done === "ok" ? "Copiato: incollalo dove vuoi" : done === "ko" ? "Il browser non permette di copiare" : "Copia il risultato e il link per la sfida"}</span>
+      <span aria-live="polite">{done === "ok" ? t("Copiato: incollalo dove vuoi") : done === "ko" ? t("Il browser non permette di copiare") : t("Copia il risultato e il link per la sfida")}</span>
     </button>
   );
 }
